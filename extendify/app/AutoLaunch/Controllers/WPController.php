@@ -9,6 +9,7 @@ namespace Extendify\AutoLaunch\Controllers;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\Agent\Controllers\ChatHistoryController;
+use Extendify\AutoLaunch\Services\StoreCurrency;
 use Extendify\PartnerData;
 use Extendify\Shared\DataProvider\ResourceData;
 use Extendify\Shared\Services\AutoUpdate\AutoUpdate;
@@ -76,6 +77,28 @@ class WPController
     public static function getActivePlugins()
     {
         return new \WP_REST_Response(array_values(\get_option('active_plugins', [])));
+    }
+
+    /**
+     * Get the archive URL of a post type, or null when it has none
+     *
+     * @param \WP_REST_Request $request - The request.
+     * @return \WP_REST_Response
+     */
+    public static function getPostTypeArchiveLink($request)
+    {
+        $link = \get_post_type_archive_link($request->get_param('postType'));
+        return new \WP_REST_Response($link ?: null);
+    }
+
+    /**
+     * Set the course and product currency from the site language, before the demo imports price them
+     *
+     * @return \WP_REST_Response
+     */
+    public static function setStoreCurrency()
+    {
+        return new \WP_REST_Response(['currency' => StoreCurrency::apply()]);
     }
 
     /**

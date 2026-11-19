@@ -1,5 +1,5 @@
 import { CAPTION } from '@agentx/chat/styles';
-import { progressOf, Ring, Step } from '@agentx/guide/Guide';
+import { progressOf, Ring, Step, useGuideEvents } from '@agentx/guide/Guide';
 import { StorefrontIcon } from '@agentx/guide/icons';
 import { STORE_STEPS } from '@agentx/guide/store/steps';
 import {
@@ -7,6 +7,7 @@ import {
 	refreshStore,
 	reportFinished,
 } from '@agentx/lib/store-guide';
+import { track } from '@agentx/lib/track';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 import { useId } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -20,11 +21,31 @@ export const shownStoreSteps = () =>
 export const storeStepDone = ({ steps = {}, has = {} }, id) =>
 	steps[id] === 'done' || (DETECTED.includes(id) && Boolean(has[id]));
 
+// Its last step's button ends it whatever else is undone, as Site Setup's does.
+export const storeGuideEnded = (store) => {
+	const shown = shownStoreSteps();
+	return (
+		store.steps?.[shown.at(-1)?.id] === 'done' ||
+		shown.every(({ id }) => storeStepDone(store, id))
+	);
+};
+
 const finish = async () => {
 	const store = await refreshStore();
+	// A step left undone is skipped, and so is one passed without the store having it.
 	const skipped = shownStoreSteps().some(
-		({ id }) => DETECTED.includes(id) && !store.has?.[id],
+		({ id }) =>
+			!storeStepDone(store, id) || (DETECTED.includes(id) && !store.has?.[id]),
 	);
+	// Named like the Site Guide's finish; Next on a done step finishes again but counts once.
+	if (!useStoreGuideStore.getState().finishedAt) {
+		track('guide-step', {
+			guide: 'store',
+			step: 'finished',
+			status: 'done',
+			skipped: String(skipped),
+		});
+	}
 	await reportFinished({ skipped });
 	useStoreGuideStore.setState({ finishedAt: Date.now() });
 };
@@ -39,6 +60,12 @@ export const StoreGuide = ({ chat }) => {
 		store.step === undefined
 			? shown.find((step) => !isDone(step))?.id
 			: store.step;
+	const events = useGuideEvents('store', {
+		shown,
+		isDone,
+		openId,
+		hidden: !store.available,
+	});
 
 	// WooCommerce turned off, or a user who can't manage it, leaves a guide put in earlier with nothing to do.
 	if (!store.available) {
@@ -100,11 +127,12 @@ export const StoreGuide = ({ chat }) => {
 						last={at === shown.length - 1}
 						chat={chat}
 						scrolls={store.step !== undefined}
-						onToggle={() =>
+						onToggle={() => {
+							events.opened(step);
 							useStoreGuideStore.setState({
 								step: step.id === openId ? null : step.id,
-							})
-						}
+							});
+						}}
 						onDone={async () => {
 							await markStoreDone(step.id);
 							refreshStore().catch(() => {});
@@ -112,8 +140,8 @@ export const StoreGuide = ({ chat }) => {
 								.slice(at + 1)
 								.find((next) => !isDone(next))?.id;
 							useStoreGuideStore.setState({ step: left ?? null });
-							const state = useStoreGuideStore.getState();
-							if (shown.every(({ id: each }) => storeStepDone(state, each))) {
+							if (storeGuideEnded(useStoreGuideStore.getState())) {
+								events.finished(step);
 								finish().catch(() => {});
 							}
 						}}

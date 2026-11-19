@@ -3,7 +3,7 @@ import { FOLDING, inlineOf, UNSEEN } from '@agentx/chat/inline';
 import { NewTabLink } from '@agentx/chat/NewTabLink';
 import { PastedMap } from '@agentx/chat/PastedMap';
 import { pageLines, usePageStepsStore } from '@agentx/chat/page-steps';
-import { StatusLine, thinking } from '@agentx/chat/StatusLine';
+import { StatusLine, useHeld } from '@agentx/chat/StatusLine';
 import { failedStep, Steps } from '@agentx/chat/Steps';
 import { PRESS } from '@agentx/chat/styles';
 import { rehypeSwatches, Swatched } from '@agentx/chat/swatches';
@@ -15,6 +15,7 @@ import { HAND_OFF_PARAM, handOff } from '@agentx/lib/hand-off';
 import { pastedMap } from '@agentx/lib/pasted-map';
 import { blockName } from '@agentx/lib/versions';
 import { Spinner } from '@agentx/spinner/Spinner';
+import { useRunStore } from '@agentx/state/run';
 import { useShellStore } from '@agentx/state/shell';
 import { useStatusStore } from '@agentx/state/status';
 import { Tooltip } from '@agentx/Tooltip';
@@ -142,6 +143,7 @@ const isStep = (part) =>
 	(!inlineOf(part) || part.state === 'output-error') &&
 	(!part.output?.skipped || Boolean(part.output?.done)) &&
 	!part.output?.typed &&
+	!part.output?.answeredInChat &&
 	!part.output?.open &&
 	!part.output?.picked &&
 	!part.output?.confirm &&
@@ -297,7 +299,6 @@ export const Messages = ({
 	onOutput,
 	onAnswer,
 	waitingCard,
-	choices,
 	onTyping,
 	footer,
 	planCard,
@@ -334,17 +335,20 @@ export const Messages = ({
 			? shown
 			: null;
 	// A card open on the chat is the agent's turn to wait, so nothing says it is working.
+	const checking = useRunStore((state) => state.checking);
 	const asking =
 		last?.role === 'assistant' &&
 		last.parts.some(
 			(part) =>
 				isToolUIPart(part) &&
 				isCard(getToolName(part)) &&
-				part.state === 'input-available',
+				part.state === 'input-available' &&
+				part.toolCallId !== checking,
 		);
 	// A line of the reply is not the end of the turn, so the status stays through it.
 	// It went as the first words landed and the run carried on unsaid.
-	const busy = working && !asking;
+	const busy = (working || Boolean(checking)) && !asking;
+	const line = useHeld(busy ? fresh : null);
 	const lastBlocks = last?.role === 'assistant' ? blocksIn(last) : [];
 	// A step of its own carries the status, and a running plan shows its own; words carry none.
 	const underWords = lastBlocks.length > 0 && !lastBlocks.at(-1)?.steps;
@@ -354,7 +358,7 @@ export const Messages = ({
 			// Laid out as a running step, so its text doesn't move when the step takes its place.
 			<div className="flex items-center gap-2 text-agentx-body">
 				<Spinner />
-				<StatusLine text={fresh ?? thinking()} />
+				<StatusLine text={line} />
 			</div>
 		);
 	// Only the newest inline component stays open and warms its options.
@@ -620,7 +624,6 @@ export const Messages = ({
 							/>
 						)}
 						{typing(message) === -1 && nudgeOf(message)}
-						{message === last && choices}
 						{message === last && statusLine}
 					</div>
 				),

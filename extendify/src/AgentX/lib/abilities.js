@@ -1,6 +1,7 @@
 import { showSaved } from '@agentx/lib/settings';
 import { usePluginsStore } from '@agentx/state/plugins';
 import apiFetch from '@wordpress/api-fetch';
+import { __, sprintf } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 import { create } from 'zustand';
 
@@ -77,7 +78,9 @@ export const abilityOf = (tool) =>
 export const abilityNamed = (name) => {
 	for (const category of usePluginsStore.getState().abilities) {
 		const ability = category.abilities.find((each) => each.name === name);
-		if (ability) return { ...ability, plugin: category.label };
+		if (ability) {
+			return { ...ability, plugin: category.label, setup: category.setup };
+		}
 	}
 	return null;
 };
@@ -99,12 +102,6 @@ export const asks = (name) => {
 export const readOnly = (name) => {
 	const ability = abilityNamed(name);
 	return Boolean(ability && reads(ability));
-};
-
-// Core's run route answers any other verb with a 405.
-const verbOf = (ability) => {
-	if (ability.annotations.readonly) return 'GET';
-	return isDelete(ability) ? 'DELETE' : 'POST';
 };
 
 // The model sends null for a field it left out, which the ability's schema refuses.
@@ -156,6 +153,19 @@ const queried = (path, input) => {
 export const runAbility = async (name, given, { confirm = true } = {}) => {
 	const ability = abilityNamed(name);
 	if (!ability) throw new Error(`${name} isn't available on this site.`);
+	if (ability.setup) {
+		throw new Error(
+			sprintf(
+				// translators: %1$s is the name of a plugin on the user's site, like SimplyBook.me; %2$s is the address of its page in the WordPress dashboard. Said when the AI Agent can't use that plugin until it's connected to its account.
+				__(
+					"%1$s isn't connected to its account yet, so it can't do this. Connect it here: %2$s",
+					'extendify-local',
+				),
+				ability.plugin,
+				ability.setup,
+			),
+		);
+	}
 	const asked = (await INPUTS[name]?.(given ?? {})) ?? given;
 	const sent = withoutNulls({
 		...asked,
@@ -165,14 +175,27 @@ export const runAbility = async (name, given, { confirm = true } = {}) => {
 		? sent
 		: emptyInput(ability.inputSchema);
 	const path = `/wp-abilities/v1/abilities/${name}/run`;
-	const method = verbOf(ability);
+	const { method } = ability;
 	// Marks the run as the agent's, which the plugin lets write where a plugin keeps AI writes off.
 	const headers = { 'X-Extendify-Agent': '1' };
 	const result = await apiFetch(
 		method === 'POST'
 			? { path, method, headers, ...(input && { data: { input } }) }
 			: { path: queried(path, input), method, headers },
-	);
+	).catch((error) => {
+		// Core says the user isn't allowed, but the user is the site's administrator and the plugin said no.
+		if (error?.code !== 'rest_ability_cannot_execute') throw error;
+		throw new Error(
+			sprintf(
+				// translators: %s is the name of a plugin on the user's site, like SimplyBook.me. Said when that plugin refused an action the AI Agent asked it to run.
+				__(
+					'%s turned this down. It may need to be connected or set up in its own settings.',
+					'extendify-local',
+				),
+				ability.plugin,
+			),
+		);
+	});
 	FOLLOWS[name]?.(result ?? {});
 	if (!reads(ability) && !WATCHED.includes(name)) await showSaved();
 	return result;
@@ -208,7 +231,11 @@ const flattened = (schema) => {
 };
 
 const controlOf = (name, property) => {
-	if (property.enum) return { type: 'select', options: property.enum };
+	// A nullable field lists null among its choices.
+	if (property.enum) {
+		const options = property.enum.filter((option) => option !== null);
+		return { type: 'select', options };
+	}
 	const type = [property.type].flat().find((each) => each !== 'null');
 	if (type === 'boolean') return { type: 'checkbox' };
 	if (type === 'integer' || type === 'number') return { type: 'number' };

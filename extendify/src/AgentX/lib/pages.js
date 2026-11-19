@@ -5,6 +5,7 @@ import { showSaved } from '@agentx/lib/settings';
 import { showDraft } from '@agentx/lib/show-draft';
 import { useDraftStore } from '@agentx/state/draft';
 import { closeGutter, useGutterStore } from '@agentx/state/gutter';
+import { refreshScreens } from '@agentx/state/screens';
 import apiFetch from '@wordpress/api-fetch';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
@@ -182,6 +183,7 @@ export const setPageStatus = async (url, status) => {
 	if ([changed.before, changed.after].includes('publish')) {
 		await check().catch(() => {});
 	}
+	await refreshScreens();
 	const { id, ...result } = changed;
 	return result;
 };
@@ -207,6 +209,7 @@ export const deletePage = async ({ id, menus }) => {
 		},
 	});
 	await showChanged(deleted);
+	await refreshScreens();
 	return deleted;
 };
 
@@ -227,6 +230,7 @@ export const restorePage = async ({ id }) => {
 			},
 		});
 		await showChanged(restored);
+		await refreshScreens();
 		const { id: _id, ...result } = restored;
 		return result;
 	} catch (error) {

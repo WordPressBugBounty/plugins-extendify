@@ -1,15 +1,15 @@
+import { Docked } from '@agentx/chat/Docked';
 import { GeneratedImages } from '@agentx/chat/GeneratedImages';
 import { LibraryImages } from '@agentx/chat/LibraryImages';
 import { StockImages } from '@agentx/chat/StockImages';
 import { OUTLINED, SHEET_CLOSE, SHEET_PRIMARY } from '@agentx/chat/styles';
-import { sheetKeys, tabKeys } from '@agentx/lib/keyboard';
+import { tabKeys } from '@agentx/lib/keyboard';
 import { showLogo } from '@agentx/lib/site-images';
 import { Tooltip } from '@agentx/Tooltip';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { closeSmall, Icon, media, search, upload } from '@wordpress/icons';
 import { Path, SVG } from '@wordpress/primitives';
-import { motion, useDragControls, useReducedMotion } from 'motion/react';
 
 const sparkle = (
 	<SVG xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -109,11 +109,9 @@ const PANELS = {
 	generate: GeneratedImages,
 };
 
-const SLIDE = { type: 'spring', stiffness: 420, damping: 40 };
-
 // Three quarters of the chat, but never past its top; a click above it closes it.
 // Measured after the commit, since a sheet open from the start mounts before its parents' refs are set.
-const useRoom = (chat, anchor) => {
+const useHeight = (chat, anchor) => {
 	const [room, setRoom] = useState(0);
 	useEffect(() => {
 		// Inside the image card there's no sheet to fit.
@@ -128,10 +126,7 @@ const useRoom = (chat, anchor) => {
 		observer.observe(chat.current);
 		return () => observer.disconnect();
 	}, [chat, anchor]);
-	return {
-		room,
-		height: Math.min((chat?.current?.clientHeight ?? 0) * 0.75, room - 8),
-	};
+	return Math.min((chat?.current?.clientHeight ?? 0) * 0.75, room - 8);
 };
 
 export const ImageSheet = ({
@@ -157,11 +152,9 @@ export const ImageSheet = ({
 	const id = useId();
 	const sheet = useRef(null);
 	const tabs = useRef({});
-	const { room, height } = useRoom(chat, anchor);
+	const height = useHeight(chat, anchor);
 	// A pick only counts on its own tab, so Use image never saves one out of sight.
 	const ready = picked?.source === tab && !busy;
-	const reduceMotion = useReducedMotion();
-	const drag = useDragControls();
 	const Panel = PANELS[tab];
 	const title = {
 		// translators: Heading of the AI Agent's sheet for picking a new site icon.
@@ -171,6 +164,8 @@ export const ImageSheet = ({
 		// translators: Heading of the AI Agent's sheet for picking an image to replace one on the user's web page.
 		block: __('Choose an image', 'extendify-local'),
 	}[which];
+	// translators: Closes the AI Agent's sheet for picking a logo or site icon, without picking one.
+	const closeLabel = __('Close', 'extendify-local');
 
 	useEffect(() => {
 		// A demo state leaves focus on the dev tool, where the arrow keys step through the states.
@@ -206,7 +201,87 @@ export const ImageSheet = ({
 
 	const close = () => !busy && onClose();
 
-	const onKeyDown = (event) => sheetKeys(event, sheet.current, close);
+	const body = (
+		<>
+			<div
+				role="tablist"
+				aria-label={title}
+				onKeyDown={(event) => tabKeys(event, sources, tab, onTab, tabs.current)}
+				className="flex shrink-0 gap-1 border-b border-agentx-sheet-line px-4"
+			>
+				{sources.map((source) => (
+					<button
+						key={source}
+						ref={(node) => {
+							tabs.current[source] = node;
+						}}
+						type="button"
+						role="tab"
+						id={`${id}-${source}`}
+						aria-selected={source === tab}
+						aria-controls={`${id}-panel`}
+						tabIndex={source === tab ? 0 : -1}
+						onClick={() => onTab(source)}
+						className={`agentx-focus-inset -mb-px flex-1 rounded-t-agentx-control border-0 border-b-2 border-solid bg-transparent px-1 py-2 text-agentx-body font-agentx-button whitespace-nowrap transition-colors hover:bg-agentx-sheet-tab-hover active:bg-agentx-sheet-tab-hover ${
+							source === tab
+								? 'border-agentx-sheet-tab-indicator text-agentx-sheet-tab-selected-ink'
+								: 'border-transparent text-agentx-sheet-tab-ink hover:text-agentx-sheet-tab-selected-ink'
+						}`}
+					>
+						{sourceLabel(source)}
+					</button>
+				))}
+			</div>
+			<div
+				role="tabpanel"
+				id={`${id}-panel`}
+				aria-labelledby={`${id}-${tab}`}
+				className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+			>
+				<Panel
+					which={which}
+					current={current}
+					generation={generation}
+					pickedId={picked?.source === tab ? picked.image.id : null}
+					onPick={(image) => onPick({ source: tab, image })}
+					onFile={onFile}
+					seed={seed}
+					busy={busy}
+					demo={demo}
+				/>
+			</div>
+			{/* An upload saves as it lands, so its tab has nothing to use and shows only a failure. */}
+			{(tab !== 'upload' || problem) && (
+				<div className="flex shrink-0 items-center gap-3 border-t border-agentx-sheet-line px-4 py-3">
+					<p
+						role="alert"
+						className="m-0 flex-1 text-agentx-body text-agentx-alert"
+					>
+						{problem}
+					</p>
+					{/* Stays focusable while it saves, so a failed save leaves focus in the sheet. */}
+					{tab !== 'upload' && (
+						<button
+							type="button"
+							aria-disabled={!ready}
+							onClick={() => {
+								if (!ready) return;
+								used.current = true;
+								onUse(picked);
+							}}
+							className={SHEET_PRIMARY}
+						>
+							{busy
+								? // translators: Shown on the AI Agent's Use image button while the picked logo or icon saves.
+									__('Saving…', 'extendify-local')
+								: // translators: Button in the AI Agent's image sheet that saves the picked image as the logo or site icon.
+									__('Use image', 'extendify-local')}
+						</button>
+					)}
+				</div>
+			)}
+		</>
+	);
 
 	// Inside the image card in the chat, which draws its frame: no scrim, drag or focus trap.
 	if (inline) {
@@ -222,268 +297,34 @@ export const ImageSheet = ({
 					<h2 className="m-0 text-agentx-sheet-title font-agentx-sheet-title text-agentx-sheet-title-ink">
 						{title}
 					</h2>
-					<Tooltip text={__('Close', 'extendify-local')} className="-me-3">
+					<Tooltip text={closeLabel} className="-me-3">
 						<button
 							type="button"
 							onClick={close}
 							disabled={busy}
-							aria-label={
-								// translators: Closes the AI Agent's sheet for picking a logo or site icon, without picking one.
-								__('Close', 'extendify-local')
-							}
+							aria-label={closeLabel}
 							className={SHEET_CLOSE}
 						>
 							<Icon icon={closeSmall} size={24} className="fill-current" />
 						</button>
 					</Tooltip>
 				</div>
-				<div
-					role="tablist"
-					aria-label={title}
-					onKeyDown={(event) =>
-						tabKeys(event, sources, tab, onTab, tabs.current)
-					}
-					className="flex shrink-0 gap-1 border-b border-agentx-sheet-line px-4"
-				>
-					{sources.map((source) => (
-						<button
-							key={source}
-							ref={(node) => {
-								tabs.current[source] = node;
-							}}
-							type="button"
-							role="tab"
-							id={`${id}-${source}`}
-							aria-selected={source === tab}
-							aria-controls={`${id}-panel`}
-							tabIndex={source === tab ? 0 : -1}
-							onClick={() => onTab(source)}
-							className={`agentx-focus-inset -mb-px flex-1 rounded-t-agentx-control border-0 border-b-2 border-solid bg-transparent px-1 py-2 text-agentx-body font-agentx-button whitespace-nowrap transition-colors hover:bg-agentx-sheet-tab-hover active:bg-agentx-sheet-tab-hover ${
-								source === tab
-									? 'border-agentx-sheet-tab-indicator text-agentx-sheet-tab-selected-ink'
-									: 'border-transparent text-agentx-sheet-tab-ink hover:text-agentx-sheet-tab-selected-ink'
-							}`}
-						>
-							{sourceLabel(source)}
-						</button>
-					))}
-				</div>
-				<div
-					role="tabpanel"
-					id={`${id}-panel`}
-					aria-labelledby={`${id}-${tab}`}
-					className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
-				>
-					<Panel
-						which={which}
-						current={current}
-						generation={generation}
-						pickedId={picked?.source === tab ? picked.image.id : null}
-						onPick={(image) => onPick({ source: tab, image })}
-						onFile={onFile}
-						seed={seed}
-						busy={busy}
-						demo={demo}
-					/>
-				</div>
-				{/* An upload saves as it lands, so its tab has nothing to use and shows only a failure. */}
-				{(tab !== 'upload' || problem) && (
-					<div className="flex shrink-0 items-center gap-3 border-t border-agentx-sheet-line px-4 py-3">
-						<p
-							role="alert"
-							className="m-0 flex-1 text-agentx-body text-agentx-alert"
-						>
-							{problem}
-						</p>
-						{which === 'logo' && picked && !problem && (
-							<p className="m-0 flex-1 text-agentx-caption text-agentx-muted">
-								{
-									// translators: Under the AI Agent's logo picker, where the site already shows the logo they picked. Says it is only a preview until they press Use image.
-									__(
-										'Showing on your site as a preview, until you use it.',
-										'extendify-local',
-									)
-								}
-							</p>
-						)}
-						{/* Stays focusable while it saves, so a failed save leaves focus in the sheet. */}
-						{tab !== 'upload' && (
-							<button
-								type="button"
-								aria-disabled={!ready}
-								onClick={() => {
-									if (!ready) return;
-									used.current = true;
-									onUse(picked);
-								}}
-								className={SHEET_PRIMARY}
-							>
-								{busy
-									? // translators: Shown on the AI Agent's Use image button while the picked logo or icon saves.
-										__('Saving…', 'extendify-local')
-									: // translators: Button in the AI Agent's image sheet that saves the picked image as the logo or site icon.
-										__('Use image', 'extendify-local')}
-							</button>
-						)}
-					</div>
-				)}
+				{body}
 			</section>
 		);
 	}
 
 	return (
-		<>
-			<div
-				aria-hidden="true"
-				onClick={close}
-				style={{ height: room }}
-				className="absolute inset-x-0 bottom-0 z-10 bg-agentx-sheet-scrim"
-			/>
-			{/* Clips only the bottom edge, so the sheet slides up out of the drop zone with its shadow showing. */}
-			<div
-				style={{ height }}
-				className="absolute inset-x-0 bottom-0 z-20 [clip-path:inset(-3rem_-3rem_0_-3rem)]"
-			>
-				<motion.div
-					ref={sheet}
-					role="dialog"
-					aria-modal="true"
-					aria-label={title}
-					// A click on its heading or empty space keeps focus, and with it Escape, in the sheet.
-					tabIndex={-1}
-					onKeyDown={onKeyDown}
-					initial={{ y: '100%' }}
-					animate={{ y: 0 }}
-					exit={{ y: '100%' }}
-					transition={reduceMotion ? { duration: 0 } : SLIDE}
-					drag={busy ? false : 'y'}
-					dragControls={drag}
-					dragListener={false}
-					dragConstraints={{ top: 0, bottom: 0 }}
-					dragElastic={{ top: 0, bottom: 0.8 }}
-					onDragEnd={(_, { offset, velocity }) =>
-						(offset.y > 80 || velocity.y > 500) && close()
-					}
-					className="flex h-full flex-col rounded-t-agentx-sheet bg-agentx-sheet text-agentx-sheet-ink shadow-(--agentx-sheet-shadow) ring-1 ring-inset ring-agentx-sheet-border outline-none"
-				>
-					<div
-						aria-hidden="true"
-						onPointerDown={(event) => drag.start(event)}
-						className="group flex shrink-0 cursor-grab touch-none justify-center pt-2 pb-1 active:cursor-grabbing"
-					>
-						<span className="h-1 w-9 rounded-full bg-agentx-sheet-handle transition-colors group-hover:bg-agentx-sheet-handle-hover" />
-					</div>
-					<div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2">
-						<h2 className="m-0 text-agentx-sheet-title font-agentx-sheet-title text-agentx-sheet-title-ink">
-							{title}
-						</h2>
-						<Tooltip text={__('Close', 'extendify-local')} className="-me-3">
-							<button
-								type="button"
-								onClick={close}
-								disabled={busy}
-								aria-label={
-									// translators: Closes the AI Agent's sheet for picking a logo or site icon, without picking one.
-									__('Close', 'extendify-local')
-								}
-								className={SHEET_CLOSE}
-							>
-								<Icon icon={closeSmall} size={24} className="fill-current" />
-							</button>
-						</Tooltip>
-					</div>
-					<div
-						role="tablist"
-						aria-label={title}
-						onKeyDown={(event) =>
-							tabKeys(event, sources, tab, onTab, tabs.current)
-						}
-						className="flex shrink-0 gap-1 border-b border-agentx-sheet-line px-4"
-					>
-						{sources.map((source) => (
-							<button
-								key={source}
-								ref={(node) => {
-									tabs.current[source] = node;
-								}}
-								type="button"
-								role="tab"
-								id={`${id}-${source}`}
-								aria-selected={source === tab}
-								aria-controls={`${id}-panel`}
-								tabIndex={source === tab ? 0 : -1}
-								onClick={() => onTab(source)}
-								className={`agentx-focus-inset -mb-px flex-1 rounded-t-agentx-control border-0 border-b-2 border-solid bg-transparent px-1 py-2 text-agentx-body font-agentx-button whitespace-nowrap transition-colors hover:bg-agentx-sheet-tab-hover active:bg-agentx-sheet-tab-hover ${
-									source === tab
-										? 'border-agentx-sheet-tab-indicator text-agentx-sheet-tab-selected-ink'
-										: 'border-transparent text-agentx-sheet-tab-ink hover:text-agentx-sheet-tab-selected-ink'
-								}`}
-							>
-								{sourceLabel(source)}
-							</button>
-						))}
-					</div>
-					<div
-						role="tabpanel"
-						id={`${id}-panel`}
-						aria-labelledby={`${id}-${tab}`}
-						className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
-					>
-						<Panel
-							which={which}
-							current={current}
-							generation={generation}
-							pickedId={picked?.source === tab ? picked.image.id : null}
-							onPick={(image) => onPick({ source: tab, image })}
-							onFile={onFile}
-							seed={seed}
-							busy={busy}
-							demo={demo}
-						/>
-					</div>
-					{/* An upload saves as it lands, so its tab has nothing to use and shows only a failure. */}
-					{(tab !== 'upload' || problem) && (
-						<div className="flex shrink-0 items-center gap-3 border-t border-agentx-sheet-line px-4 py-3">
-							<p
-								role="alert"
-								className="m-0 flex-1 text-agentx-body text-agentx-alert"
-							>
-								{problem}
-							</p>
-							{which === 'logo' && picked && !problem && (
-								<p className="m-0 flex-1 text-agentx-caption text-agentx-muted">
-									{
-										// translators: Under the AI Agent's logo picker, where the site already shows the logo they picked. Says it is only a preview until they press Use image.
-										__(
-											'Showing on your site as a preview, until you use it.',
-											'extendify-local',
-										)
-									}
-								</p>
-							)}
-							{/* Stays focusable while it saves, so a failed save leaves focus in the sheet. */}
-							{tab !== 'upload' && (
-								<button
-									type="button"
-									aria-disabled={!ready}
-									onClick={() => {
-										if (!ready) return;
-										used.current = true;
-										onUse(picked);
-									}}
-									className={SHEET_PRIMARY}
-								>
-									{busy
-										? // translators: Shown on the AI Agent's Use image button while the picked logo or icon saves.
-											__('Saving…', 'extendify-local')
-										: // translators: Button in the AI Agent's image sheet that saves the picked image as the logo or site icon.
-											__('Use image', 'extendify-local')}
-								</button>
-							)}
-						</div>
-					)}
-				</motion.div>
-			</div>
-		</>
+		<Docked
+			sheet={sheet}
+			title={title}
+			closeLabel={closeLabel}
+			onClose={close}
+			busy={busy}
+			drag
+			height={height}
+		>
+			{body}
+		</Docked>
 	);
 };

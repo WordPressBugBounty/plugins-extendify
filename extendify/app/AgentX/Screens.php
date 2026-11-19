@@ -48,6 +48,20 @@ class Screens
         return array_merge(self::pages(), is_array($kept) && $kept ? $kept : self::fallback());
     }
 
+    // A menu link to one of these shows nothing until the page is published.
+    public static function unpublished()
+    {
+        $pages = \get_posts([
+            'post_type' => 'page',
+            'post_status' => ['draft', 'pending', 'future'],
+            'numberposts' => self::$mostPages,
+            'orderby' => 'modified',
+        ]);
+        return array_values(array_filter(array_map(function ($page) {
+            return self::plain(\get_the_title($page));
+        }, $pages ?: [])));
+    }
+
     private static function pages()
     {
         $pages = \get_pages([
@@ -124,6 +138,8 @@ class Screens
             'users.php' => __('Users', 'extendify-local'),
             // translators: Name of the WordPress dashboard page for adding a person who can sign in to the site.
             'user-new.php' => __('Add New User', 'extendify-local'),
+            // translators: Name of the WordPress dashboard page for a person's own account, like their language.
+            'profile.php' => __('Profile', 'extendify-local'),
             // translators: Name of the WordPress dashboard page with the site's general settings.
             'options-general.php' => __('General Settings', 'extendify-local'),
             // translators: Name of the WordPress dashboard page with the settings for comments.

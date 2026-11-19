@@ -30,6 +30,8 @@ class Move extends Edit
     ];
     // Blocks that stand at the top of a page on their own, as a section does.
     const SECTIONS = ['core/group', 'core/cover'];
+    // Blocks as wide as where they stand, which a stack keeping each block to its own width shrinks to a sliver.
+    const FILLS = ['core/cover', 'core/group', 'core/columns', 'core/media-text', 'core/gallery'];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     public static function apply(array $blocks, array $path, array $args, array $context)
@@ -170,8 +172,13 @@ class Move extends Edit
         }
 
         array_splice($children, $index, 0, $placed);
+        $moved = Tree::withChildren($without, $parent, $children);
+        if ($parent && in_array($placed[0]['blockName'], self::FILLS, true)) {
+            $moved = Tree::setAt($moved, $parent, self::stretched(Tree::blockAt($moved, $parent)));
+        }
+
         return [
-            'blocks' => Tree::withChildren($without, $parent, $children),
+            'blocks' => $moved,
             'at' => Tree::commonPrefix(array_slice($gone, 0, -1), $parent),
             'block' => array_merge($parent, [$index], array_fill(0, $depth, 0)),
         ];
@@ -236,6 +243,20 @@ class Move extends Edit
         }
 
         return $look;
+    }
+
+    // The stack's own Stretch setting, which leaves left-aligned text where it was.
+    private static function stretched(array $holder)
+    {
+        $layout = $holder['attrs']['layout'] ?? [];
+        $keeps = ($layout['type'] ?? '') === 'flex'
+            && ($layout['orientation'] ?? '') === 'vertical'
+            && ($layout['justifyContent'] ?? 'left') === 'left';
+        if ($keeps) {
+            $holder['attrs']['layout']['justifyContent'] = 'stretch';
+        }
+
+        return $holder;
     }
 
     private static function wrapped($name, array $attrs, array $inners)

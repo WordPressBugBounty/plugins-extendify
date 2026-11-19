@@ -8,6 +8,7 @@ namespace Extendify\AgentX;
 
 defined('ABSPATH') || die('No direct access.');
 
+use Extendify\Mcp\Surface;
 use Extendify\PartnerData;
 
 /**
@@ -15,6 +16,19 @@ use Extendify\PartnerData;
  */
 class Abilities
 {
+    // Too many for one chat workflow; MCP still lists all.
+    // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
+    const ONLY = [
+        'masteriyo' => [
+            'masteriyo/course-list',
+            'masteriyo/course-get',
+            'masteriyo/course-create',
+            'masteriyo/course-update',
+            'masteriyo/course-delete',
+            'masteriyo/course-category-list',
+        ],
+    ];
+
     /**
      * The allowlisted abilities shown in REST, grouped by their category.
      *
@@ -37,18 +51,24 @@ class Abilities
                 continue;
             }
 
+            if (isset(self::ONLY[$namespace]) && !in_array($ability->get_name(), self::ONLY[$namespace], true)) {
+                continue;
+            }
+
             $grouped[$ability->get_category()][] = self::shape($ability);
         }
 
         $categories = [];
         foreach ($grouped as $slug => $abilities) {
             $category = \wp_get_ability_category($slug);
-            $categories[] = [
+            $listed = [
                 'category' => $slug,
                 'label' => AbilityLabels::of($category ? $category->get_label() : $slug),
                 'description' => $category ? $category->get_description() : '',
                 'abilities' => $abilities,
             ];
+            $setup = $slug === SimplyBookSetup::CATEGORY ? SimplyBookSetup::setupPage() : null;
+            $categories[] = $setup ? array_merge($listed, ['setup' => $setup]) : $listed;
         }
 
         return $categories;
@@ -62,8 +82,10 @@ class Abilities
         }
 
         $annotations = (array) $ability->get_meta_item('annotations');
-        $flag = function ($key) use ($annotations) {
-            return isset($annotations[$key]) ? (bool) $annotations[$key] : null;
+        // Some plugins annotate only in MCP's spelling.
+        $flag = function ($key, $hint) use ($annotations) {
+            $value = $annotations[$key] ?? $annotations[$hint] ?? null;
+            return $value === null ? null : (bool) $value;
         };
         return [
             'name' => $ability->get_name(),
@@ -71,10 +93,12 @@ class Abilities
             'description' => $ability->get_description(),
             'inputSchema' => $schema ?: null,
             'annotations' => [
-                'readonly' => $flag('readonly'),
-                'destructive' => $flag('destructive'),
-                'idempotent' => $flag('idempotent'),
+                'readonly' => $flag('readonly', 'readOnlyHint'),
+                'destructive' => $flag('destructive', 'destructiveHint'),
+                'idempotent' => $flag('idempotent', 'idempotentHint'),
             ],
+            // Core's run route ignores the hints when it picks the verb.
+            'method' => Surface::method($annotations),
         ];
     }
 }

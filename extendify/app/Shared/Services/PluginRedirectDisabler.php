@@ -76,6 +76,17 @@ class PluginRedirectDisabler
         'translatepress-multilingual' => [
             'setOptions' => ['trp_onboarding_started' => 'yes'],
         ],
+        'weglot' => [
+            'transients' => ['weglot_activation_redirect'],
+        ],
+        'beyondseo' => [
+            'transients' => ['rankingcoach_setup_wizard_redirect'],
+        ],
+        'learning-management-system' => [
+            'transients' => ['_masteriyo_activation_redirect'],
+            // Masteriyo seeds a draft sample course unless this option exists.
+            'addOptions' => ['masteriyo_sample_content' => []],
+        ],
     ];
 
     /**
@@ -100,6 +111,8 @@ class PluginRedirectDisabler
         \add_filter('monsterinsights_enable_onboarding_wizard', '__return_false');
         \add_filter('charitable_disable_activation_redirect', '__return_true');
         \add_filter('tec_admin_update_page_bypass', '__return_true');
+        // Masteriyo arms its redirect on the first load after activation.
+        \add_filter('masteriyo_enable_setup_wizard', '__return_false');
         // WPForms arms its wizard on a first wp-admin visit, even when activated outside our hook.
         \add_filter('wpforms_setup_wizard_setup_wizard_is_disabled', '__return_true');
 
@@ -145,6 +158,10 @@ class PluginRedirectDisabler
 
         foreach ($cleanup['setOptions'] ?? [] as $option => $value) {
             \update_option($option, $value);
+        }
+
+        foreach ($cleanup['addOptions'] ?? [] as $option => $value) {
+            \add_option($option, $value);
         }
     }
 

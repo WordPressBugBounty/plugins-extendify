@@ -247,7 +247,10 @@ export const addPageLinksToNav = async (
 
 const getNavAttributes = (headerCode) => {
 	try {
-		return JSON.parse(headerCode.match(/<!-- wp:navigation([\s\S]*?)-->/)[1]);
+		return JSON.parse(
+			// (?!-) excludes wp:navigation-overlay-close, the mobile menu's close button.
+			headerCode.match(/<!-- wp:navigation(?!-)([\s\S]*?)-->/)[1],
+		);
 	} catch (_e) {
 		return {};
 	}
@@ -260,9 +263,21 @@ export const updateNavAttributes = (headerCode, attributes) => {
 	});
 	return headerCode.replace(
 		// biome-ignore lint: don't want to refactor and test this regex now
-		/(<!--\s*wp:navigation\b[^>]*>)([^]*?)(<!--\s*\/wp:navigation\s*-->)/gi,
+		/(<!--\s*wp:navigation(?!-)[^>]*>)([^]*?)(<!--\s*\/wp:navigation\s*-->)/gi,
 		`<!-- wp:navigation ${newAttributes} /-->`,
 	);
+};
+
+// Self-closing, since updateNavAttributes runs first; (?!-) excludes the
+// overlay-close button.
+export const stripNavigation = (code) =>
+	code.replace(/<!--\s*wp:navigation(?!-)[^>]*?\/-->\s*/i, '');
+
+// A bare page-list would list every page; ref points it at the created menu.
+export const updateMobileMenuNav = (mobileMenuCode, { ref, objective }) => {
+	if (!mobileMenuCode) return null;
+	const code = updateNavAttributes(mobileMenuCode, { ref });
+	return objective === 'landing-page' ? stripNavigation(code) : code;
 };
 
 const getNavExtrasBlock = (launchDecisions) => {
@@ -321,20 +336,45 @@ export const injectWooCommerceIcons = (headerCode) => {
 	return headerCode.replace(navBlock, (nav) => `${nav}\n${icons}`);
 };
 
-export const injectNavExtras = (headerCode, launchDecisions) => {
+// Else a fresh extra stacks on top of a stale one.
+const stripInlineNavExtras = (headerCode) =>
+	headerCode.replace(
+		/<!--\s*wp:([\w-]+)\b[^>]*ext-nav-extras-[\w-]+[^>]*-->[\s\S]*?<!--\s*\/wp:\1\s*-->\s*/g,
+		'',
+	);
+
+export const stripSocialLinks = (code) =>
+	code.replace(
+		/<!--\s*wp:social-links\b[^>]*>.*?<!--\s*\/wp:social-links\s*-->/gis,
+		'',
+	);
+
+const HEADER_EXTRAS_PART =
+	/<!--\s*wp:template-part\s*\{[\s\S]*?"slug":"header-extras"[\s\S]*?\/-->/;
+
+// Checks the enclosing group, not adjacency, since builds can insert blocks
+// between the navigation and the part.
+const extrasSlotStandsAlone = (headerCode) => {
+	const partIdx = headerCode.search(HEADER_EXTRAS_PART);
+	if (partIdx === -1) return false;
+
+	const groupIdx = headerCode.lastIndexOf(
+		'"className":"ext-nav-extras"',
+		partIdx,
+	);
+	if (groupIdx === -1) return true;
+
+	return !/<!--\s*wp:navigation(?!-)/.test(headerCode.slice(groupIdx, partIdx));
+};
+
+const injectNavExtrasInline = (headerCode, launchDecisions) => {
 	const navExtras = launchDecisions?.navExtras;
 	if (!navExtras || navExtras === 'none') return headerCode;
 
 	const block = getNavExtrasBlock(launchDecisions);
 	if (!block) return headerCode;
 
-	// Strip any existing ext-nav-extras-* block so we don't stack with what the
-	// header may already ship with.
-	const stripped = headerCode.replace(
-		/<!--\s*wp:([\w-]+)\b[^>]*ext-nav-extras-[\w-]+[^>]*-->[\s\S]*?<!--\s*\/wp:\1\s*-->\s*/g,
-		'',
-	);
-
+	const stripped = stripInlineNavExtras(headerCode);
 	const markerIdx = stripped.indexOf('ext-nav-extras');
 	if (markerIdx === -1) return stripped;
 
@@ -345,4 +385,25 @@ export const injectNavExtras = (headerCode, launchDecisions) => {
 
 	const insertAt = markerIdx + groupCloseMatch.index;
 	return `${stripped.slice(0, insertAt)}${block}\n${stripped.slice(insertAt)}`;
+};
+
+// The part is shared with the mobile menu, so the extra lands there instead of inline.
+export const injectNavExtras = (headerCode, launchDecisions) => {
+	if (!HEADER_EXTRAS_PART.test(headerCode)) {
+		return {
+			headerCode: injectNavExtrasInline(headerCode, launchDecisions),
+			extrasPartContent: null,
+		};
+	}
+
+	const strippedHeaderCode = stripInlineNavExtras(headerCode);
+	const navExtras = launchDecisions?.navExtras;
+	const extrasPartContent =
+		navExtras && navExtras !== 'none'
+			? (getNavExtrasBlock(launchDecisions) ?? '')
+			: extrasSlotStandsAlone(strippedHeaderCode)
+				? getNavExtrasBlock({ navExtras: 'social-icons' })
+				: '';
+
+	return { headerCode: strippedHeaderCode, extrasPartContent };
 };

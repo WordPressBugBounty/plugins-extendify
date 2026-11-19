@@ -127,6 +127,9 @@ class ThemeSettings
             $data = $takes === 'size'
                 ? self::sized($data, $path, (float) $value)
                 : self::scaled($data, $path, (float) $value);
+            if ($setting === 'font_scale') {
+                $data = self::scaledStyles($data, (float) $value);
+            }
         }
 
         return $data;
@@ -237,14 +240,117 @@ class ThemeSettings
             return $data;
         }
 
-        foreach ($presets as $index => $preset) {
-            $size = is_array($preset) ? ($preset['size'] ?? null) : null;
-            if (is_string($size) && $size !== '') {
-                $presets[$index]['size'] = self::times($size, $by);
+        $originals = self::bySlug(self::theirs($path));
+        if (self::isList($presets)) {
+            return self::put($data, $path, self::scaledList($presets, $by, $originals));
+        }
+
+        // WordPress hands a theme's presets back keyed by origin, like ['theme' => [...]].
+        foreach ($presets as $origin => $list) {
+            if (is_array($list)) {
+                $presets[$origin] = self::scaledList($list, $by, $originals);
             }
         }
 
         return self::put($data, $path, $presets);
+    }
+
+    private static function scaledList(array $list, $by, array $originals)
+    {
+        foreach ($list as $index => $preset) {
+            if (!is_array($preset)) {
+                continue;
+            }
+
+            $original = $originals[$preset['slug'] ?? ''] ?? null;
+            $fluid = $original['fluid'] ?? null;
+            // WordPress draws a size with its own fluid min and max from them, and can't read a calc().
+            if (
+                is_array($fluid)
+                && self::isLength($original['size'] ?? null)
+                && self::isLength($fluid['min'] ?? null)
+                && self::isLength($fluid['max'] ?? null)
+            ) {
+                $list[$index]['size'] = self::multiplied($original['size'], $by);
+                $list[$index]['fluid'] = [
+                    'min' => self::multiplied($fluid['min'], $by),
+                    'max' => self::multiplied($fluid['max'], $by),
+                ] + $fluid;
+                continue;
+            }
+
+            $size = $preset['size'] ?? null;
+            if (is_string($size) && $size !== '') {
+                $list[$index]['size'] = self::times($size, $by);
+            }
+        }
+
+        return $list;
+    }
+
+    // Body text set as a plain size, not a preset, kept its size when only the presets scaled.
+    private static function scaledStyles(array $data, $by)
+    {
+        $theme = \WP_Theme_JSON_Resolver::get_theme_data()->get_raw_data();
+        $paths = [['styles', 'typography', 'fontSize']];
+        foreach (['elements', 'blocks'] as $group) {
+            $named = self::at($theme, ['styles', $group]);
+            foreach (array_keys(is_array($named) ? $named : []) as $name) {
+                $paths[] = ['styles', $group, $name, 'typography', 'fontSize'];
+            }
+        }
+
+        foreach ($paths as $path) {
+            $size = self::at($data, $path) ?? self::at($theme, $path);
+            if (is_string($size) && self::isOwnSize($size)) {
+                $data = self::put($data, $path, self::times($size, $by));
+            }
+        }
+
+        return $data;
+    }
+
+    private static function bySlug($presets)
+    {
+        if (!is_array($presets)) {
+            return [];
+        }
+
+        $lists = self::isList($presets) ? [$presets] : array_filter($presets, 'is_array');
+        $found = [];
+        foreach ($lists as $list) {
+            foreach ($list as $preset) {
+                if (is_array($preset) && isset($preset['slug'])) {
+                    $found[$preset['slug']] = $preset;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    private static function isList(array $value)
+    {
+        return $value === [] || array_keys($value) === range(0, count($value) - 1);
+    }
+
+    private static function isLength($value)
+    {
+        return is_string($value) && preg_match('/^\d*\.?\d+(px|rem|em)$/', $value) === 1;
+    }
+
+    // A preset's variable or inherit follows on its own; only a size of its own is scaled.
+    private static function isOwnSize($size)
+    {
+        return strpos($size, 'var(') === false
+            && preg_match('/^(\d*\.?\d+(px|rem|em|%)|(clamp|calc|min|max)\(.*\))$/', trim($size)) === 1;
+    }
+
+    private static function multiplied($length, $by)
+    {
+        preg_match('/^(\d*\.?\d+)(px|rem|em)$/', $length, $parts);
+        $number = rtrim(rtrim(sprintf('%.4F', (float) $parts[1] * $by), '0'), '.');
+        return $number . $parts[2];
     }
 
     private static function at(array $data, array $path)

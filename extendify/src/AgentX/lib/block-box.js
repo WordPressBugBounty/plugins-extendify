@@ -505,6 +505,18 @@ export const centerBlock = (element) => {
 	view.scrollTo({ top: Math.max(0, to), behavior });
 };
 
+// Clamped to the scroll range, so a block near the page's end counts as centred.
+export const centerGap = (element) => {
+	const doc = element.ownerDocument;
+	const view = doc.defaultView;
+	const header = Math.max(0, headerOf(doc)?.bottom ?? 0);
+	const { top, height } = element.getBoundingClientRect();
+	const room = view.innerHeight - header;
+	const most = Math.max(0, doc.documentElement.scrollHeight - view.innerHeight);
+	const to = view.scrollY + top - header - Math.max(0, (room - height) / 2);
+	return Math.abs(Math.min(most, Math.max(0, to)) - view.scrollY);
+};
+
 // One already in view stays put.
 export const scrollToBlock = (element) => {
 	const { top, bottom } = element.getBoundingClientRect();

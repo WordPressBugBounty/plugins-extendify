@@ -110,6 +110,7 @@ export const launchStrings = () => {
 		statusCreatingPages: __('Creating pages', 'extendify-local'),
 		statusBlog: __('Creating blog sample data', 'extendify-local'),
 		statusStore: __('Setting up your online store', 'extendify-local'),
+		statusCourses: __('Adding sample courses', 'extendify-local'),
 		statusDone: __('All done!', 'extendify-local'),
 		statusAddingPage: (name) =>
 			// translators: %s is the name of the page being added

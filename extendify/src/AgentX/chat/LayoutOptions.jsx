@@ -92,6 +92,8 @@ export const Thumb = ({
 					title={label}
 					// Scripts stay off; an opaque origin would cache fonts apart from the site's.
 					sandbox="allow-same-origin"
+					// A classic scrollbar would scale down into a strip on the tile's edge.
+					scrolling="no"
 					aria-hidden="true"
 					tabIndex={-1}
 					onLoad={() => src && onLoaded()}

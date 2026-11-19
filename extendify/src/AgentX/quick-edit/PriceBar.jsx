@@ -1,3 +1,4 @@
+import { loadCourse, updateCourse } from '@agentx/lib/courses';
 import { loadProduct, updateProduct } from '@agentx/lib/products';
 import { shellDocument } from '@agentx/lib/shell-document';
 import { track } from '@agentx/lib/track';
@@ -9,6 +10,22 @@ import { __ } from '@wordpress/i18n';
 
 // Variable and grouped products take their prices from their options or the products in them.
 const OWN_PRICE = ['simple', 'external'];
+
+const sourceOf = ({ product, course }) =>
+	course
+		? {
+				load: () => loadCourse(course),
+				own: (was) => Boolean(was),
+				save: (regular, sale) =>
+					updateCourse(course, { price: { regular, sale } }),
+			}
+		: {
+				load: () => loadProduct(product),
+				own: (was) => OWN_PRICE.includes(was?.type),
+				// Woo keeps the two as a pair, so both go.
+				save: (regular_price, sale_price) =>
+					updateProduct(product, { regular_price, sale_price }),
+			};
 
 // A price typed in any notation, as the decimal Woo keeps; null when it isn't a price.
 export const decimalOf = (typed) => {
@@ -55,27 +72,31 @@ export const PriceBar = ({
 	onFailed,
 	failed = null,
 }) => {
-	const { block, product } = target;
+	const { block, course } = target;
+	const [source] = useState(() => sourceOf(target));
 	const bar = useRef(null);
 	const first = useRef(null);
 	const [was, setWas] = useState(null);
 	const [regular, setRegular] = useState('');
 	const [sale, setSale] = useState('');
 	const [problem, setProblem] = useState(failed);
-	const [symbol] = useState(
+	const [shown] = useState(
 		() =>
 			block
 				.querySelector('.woocommerce-Price-currencySymbol')
 				?.textContent.trim() ?? '',
 	);
-	const own = OWN_PRICE.includes(was?.type);
+	// A free course shows no symbol on the page.
+	const symbol = was?.currency_symbol ?? shown;
+	const own = source.own(was);
 	changed.current = () =>
 		own &&
 		(regular !== (was.regular_price ?? '') || sale !== (was.sale_price ?? ''));
 
 	useEffect(() => {
 		let current = true;
-		loadProduct(product)
+		source
+			.load()
 			.then((got) => {
 				if (!current) return;
 				setWas(got);
@@ -86,14 +107,17 @@ export const PriceBar = ({
 				() =>
 					current &&
 					setProblem(
-						// translators: Shown in Quick Edit when a product's prices couldn't be read from the user's store.
-						__("Couldn't load this product.", 'extendify-local'),
+						course
+							? // translators: Shown in Quick Edit when an online course's prices couldn't be read from the user's website.
+								__("Couldn't load this course.", 'extendify-local')
+							: // translators: Shown in Quick Edit when a product's prices couldn't be read from the user's store.
+								__("Couldn't load this product.", 'extendify-local'),
 					),
 			);
 		return () => {
 			current = false;
 		};
-	}, [product]);
+	}, [source, course]);
 
 	useEffect(() => {
 		if (own) first.current?.select();
@@ -124,7 +148,7 @@ export const PriceBar = ({
 		}
 		if (offer && (!price || Number(offer) >= Number(price))) {
 			setProblem(
-				// translators: Shown in Quick Edit when the product's sale price isn't below its regular price.
+				// translators: Shown in Quick Edit when the sale price of a product or online course isn't below its regular price.
 				__('The sale price has to be lower than the price.', 'extendify-local'),
 			);
 			return;
@@ -135,13 +159,12 @@ export const PriceBar = ({
 		}
 		onDone();
 		try {
-			// Woo keeps the two as a pair, so both go.
-			await updateProduct(product, { regular_price: price, sale_price: offer });
+			await source.save(price, offer);
 			track('quick-edit-saved', { kind: 'price' });
 		} catch (error) {
 			onFailed?.(
 				error?.message ||
-					// translators: Shown in Quick Edit when saving a product's price failed.
+					// translators: Shown in Quick Edit when saving the price of a product or online course failed.
 					__("Couldn't save it. Please try again.", 'extendify-local'),
 			);
 		}
@@ -173,8 +196,13 @@ export const PriceBar = ({
 			ref={bar}
 			data-agentx-editor=""
 			role="toolbar"
-			// translators: Screen reader name for Quick Edit's bar over a product's price in the user's online store.
-			aria-label={__('Product price', 'extendify-local')}
+			aria-label={
+				course
+					? // translators: Screen reader name for Quick Edit's bar over an online course's price on the user's website.
+						__('Course price', 'extendify-local')
+					: // translators: Screen reader name for Quick Edit's bar over a product's price in the user's online store.
+						__('Product price', 'extendify-local')
+			}
 			className={`group fixed top-0 left-0 z-100002 flex max-w-[calc(100vw-1rem)] flex-col gap-1 rounded-agentx-quick-edit p-1 ${SURFACE}`}
 		>
 			<div className="flex flex-wrap items-center gap-3 pl-2">
@@ -182,14 +210,14 @@ export const PriceBar = ({
 					<>
 						<PriceField
 							field={first}
-							// translators: Label of the field in Quick Edit for a product's regular price.
+							// translators: Label of the field in Quick Edit for the regular price of a product or online course.
 							label={__('Price', 'extendify-local')}
 							value={regular}
 							onChange={setRegular}
 							symbol={symbol}
 						/>
 						<PriceField
-							// translators: Label of the field in Quick Edit for a product's sale price; left empty, the product isn't on sale.
+							// translators: Label of the field in Quick Edit for the sale price of a product or online course; left empty, it isn't on sale.
 							label={__('Sale price', 'extendify-local')}
 							value={sale}
 							onChange={setSale}
@@ -211,7 +239,7 @@ export const PriceBar = ({
 				{!was && !problem && (
 					<span className="text-agentx-quick-edit text-agentx-quick-edit-label">
 						{
-							// translators: Shown in Quick Edit's price bar while the product's prices load.
+							// translators: Shown in Quick Edit's price bar while the prices of a product or online course load.
 							__('Loading…', 'extendify-local')
 						}
 					</span>

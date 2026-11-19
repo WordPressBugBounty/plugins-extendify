@@ -9,8 +9,8 @@ namespace Extendify\AgentX\Edits;
 defined('ABSPATH') || die('No direct access.');
 
 /**
- * Adds a paragraph, heading, button, list, image, gallery, separator, spacer, menu link
- * or form next to or inside a block.
+ * Adds a paragraph, heading, button, list, image, gallery, separator, spacer, menu link,
+ * form, accordion or a section of these next to or inside a block.
  */
 class Add extends Edit
 {
@@ -30,6 +30,9 @@ class Add extends Edit
     ];
     const MENUS = ['core/navigation', 'core/navigation-submenu'];
     const SPACER = '/^\d{1,4}(px|em|rem|vh)$/';
+    const MOST_QUESTIONS = 10;
+    // A new section takes these from the page's section beside it, never its colors or one-off classes.
+    const SECTION_CLASSES = '/^(is-style-\S+|ext-section)$/';
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     // Without this a map reads as "Added a Custom HTML" in the list of changes.
@@ -47,7 +50,10 @@ class Add extends Edit
             return self::refuse('bad_args', 'Say where the new block goes.');
         }
 
-        $made = self::made($args['new'] ?? null);
+        $new = $args['new'] ?? null;
+        $section = is_array($new) && ($new['type'] ?? '') === 'core/group';
+        $outside = !in_array($position, ['start', 'end'], true) && count($path) === 1;
+        $made = $section ? self::sectionOf($new, $outside ? $anchor : null) : self::made($new);
         if (\is_wp_error($made)) {
             return $made;
         }
@@ -55,9 +61,9 @@ class Add extends Edit
         $link = $made['blockName'] === 'core/navigation-link';
         $holds = in_array($anchor['blockName'], $link ? self::MENUS : self::HOLDERS, true);
         $inside = in_array($position, ['start', 'end'], true);
-        // A column takes a first block even when wrapping left it empty.
-        $column = $anchor['blockName'] === 'core/column';
-        if ($inside && (!$holds || (!$column && !Tree::named($anchor['innerBlocks'])))) {
+        // A cover or media-text nests its inner container, so a first block would land outside it.
+        $opens = in_array($anchor['blockName'], ['core/column', 'core/group'], true);
+        if ($inside && (!$holds || (!$opens && !Tree::named($anchor['innerBlocks'])))) {
             return self::refuse('wrong_place', 'A new block can only go inside a section or column that holds blocks.');
         }
 
@@ -274,6 +280,15 @@ class Add extends Edit
                 return self::formOf($new['form'] ?? null);
             case 'core/html':
                 return self::mapOf($new);
+            case 'core/accordion':
+                $blocks = self::questionsOf($new['questions'] ?? null);
+                if (\is_wp_error($blocks)) {
+                    return $blocks;
+                }
+
+                return count($blocks) === 1
+                    ? $blocks[0]
+                    : self::refuse('bad_args', 'This WordPress has no accordion block.');
             case 'core/spacer':
                 $given = $new['height'] ?? null;
                 $height = is_string($given) && preg_match(self::SPACER, $given) ? $given : '100px';
@@ -287,8 +302,150 @@ class Add extends Edit
         return self::refuse(
             'bad_args',
             'A new block is a paragraph, heading, button, list, image, gallery, divider,'
-                . ' spacer, menu link, form or map.'
+                . ' spacer, menu link, form, map, accordion or section.'
         );
+    }
+
+    /**
+     * A group holding a heading and the blocks under it, as wide as the page's sections at the top of a page.
+     *
+     * @param array      $new    The section, with its blocks in order.
+     * @param array|null $beside The top-level block it goes beside, whose section look it takes.
+     * @return array|\WP_Error
+     */
+    private static function sectionOf(array $new, $beside)
+    {
+        $inner = [];
+        foreach (is_array($new['blocks'] ?? null) ? $new['blocks'] : [] as $child) {
+            $type = is_array($child) ? (string) ($child['type'] ?? '') : '';
+            if ($type === 'core/group') {
+                return self::refuse('bad_args', 'A section holds no section of its own.');
+            }
+
+            $made = $type === 'core/accordion' ? self::questionsOf($child['questions'] ?? null) : self::made($child);
+            if (\is_wp_error($made)) {
+                return $made;
+            }
+
+            foreach ($type === 'core/accordion' ? $made : [$made] as $block) {
+                $inner[] = $block['blockName'] === 'core/button'
+                    ? self::parsed(
+                        "<!-- wp:buttons -->\n<div class=\"wp-block-buttons\">"
+                            . \serialize_block($block)
+                            . "</div>\n<!-- /wp:buttons -->"
+                    )
+                    : $block;
+            }
+        }
+
+        if (count($inner) < 2 || $inner[0]['blockName'] !== 'core/heading') {
+            return self::refuse('bad_args', 'Send the section\'s heading and what goes under it.');
+        }
+
+        $attrs = self::sectionAttrs($beside);
+        $classes = array_merge(
+            ['wp-block-group'],
+            isset($attrs['align']) ? ['align' . $attrs['align']] : [],
+            isset($attrs['className']) ? [$attrs['className']] : []
+        );
+        $css = isset($attrs['style']) ? (\wp_style_engine_get_styles($attrs['style'])['css'] ?? '') : '';
+        $open = '<div class="' . \esc_attr(implode(' ', $classes)) . '"'
+            . ($css !== '' ? ' style="' . \esc_attr($css) . '"' : '') . '>';
+        $content = [$open];
+        foreach ($inner as $index => $block) {
+            if ($index) {
+                $content[] = "\n\n";
+            }
+
+            $content[] = null;
+        }
+
+        $content[] = '</div>';
+        return self::parsed(\serialize_block([
+            'blockName' => 'core/group',
+            'attrs' => $attrs,
+            'innerBlocks' => $inner,
+            'innerHTML' => '',
+            'innerContent' => $content,
+        ]));
+    }
+
+    private static function sectionAttrs($beside)
+    {
+        $layout = ['layout' => ['type' => 'constrained']];
+        if (!$beside) {
+            return $layout;
+        }
+
+        $own = $beside['blockName'] === 'core/group' ? $beside['attrs'] : [];
+        $classes = preg_grep(self::SECTION_CLASSES, preg_split('/\s+/', (string) ($own['className'] ?? '')));
+        // The gap between its sections' own groups would spread a heading and its questions apart.
+        $spacing = array_intersect_key($own['style']['spacing'] ?? [], array_flip(['padding', 'margin']));
+        if (!$classes) {
+            $spacing = ['padding' => ['top' => 'var:preset|spacing|70', 'bottom' => 'var:preset|spacing|70']];
+        }
+
+        return array_filter([
+            'align' => 'full',
+            'className' => implode(' ', $classes),
+            'style' => $spacing ? ['spacing' => $spacing] : [],
+            'layout' => $own['layout'] ?? $layout['layout'],
+        ]);
+    }
+
+    /**
+     * An FAQ's questions, each opening to its answer: one accordion, or a details block each where
+     * WordPress predates the accordion.
+     *
+     * @param mixed $questions Each a question and its answer.
+     * @return array|\WP_Error The blocks.
+     */
+    private static function questionsOf($questions)
+    {
+        $pairs = [];
+        $words = function ($pair, $key) {
+            return is_array($pair) && is_string($pair[$key] ?? null) ? Format::sanitized($pair[$key]) : '';
+        };
+        foreach (is_array($questions) ? array_slice($questions, 0, self::MOST_QUESTIONS) : [] as $pair) {
+            $question = $words($pair, 'question');
+            $answer = $words($pair, 'answer');
+            if (trim(\wp_strip_all_tags($question)) !== '' && trim(\wp_strip_all_tags($answer)) !== '') {
+                $pairs[] = [$question, $answer];
+            }
+        }
+
+        if (!$pairs) {
+            return self::refuse('bad_args', 'Send the questions, each with its answer.');
+        }
+
+        $answered = function ($answer) {
+            return "<!-- wp:paragraph -->\n<p>{$answer}</p>\n<!-- /wp:paragraph -->";
+        };
+        if (!\WP_Block_Type_Registry::get_instance()->is_registered('core/accordion')) {
+            return array_map(function ($pair) use ($answered) {
+                return self::parsed(
+                    "<!-- wp:details -->\n<details class=\"wp-block-details\"><summary>{$pair[0]}</summary>"
+                        . $answered($pair[1]) . "</details>\n<!-- /wp:details -->"
+                );
+            }, $pairs);
+        }
+
+        $items = array_map(function ($pair) use ($answered) {
+            // The size the theme's own FAQs give a question; at full heading size it outsized the section's heading.
+            return "<!-- wp:accordion-item -->\n<div class=\"wp-block-accordion-item\">"
+                . '<!-- wp:accordion-heading {"style":{"typography":{"fontSize":"1.5rem"}}} -->' . "\n"
+                . '<h3 class="wp-block-accordion-heading" style="font-size:1.5rem">'
+                . '<button type="button" class="wp-block-accordion-heading__toggle">'
+                . "<span class=\"wp-block-accordion-heading__toggle-title\">{$pair[0]}</span>"
+                . '<span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3>'
+                . "\n<!-- /wp:accordion-heading -->\n\n<!-- wp:accordion-panel -->\n"
+                . '<div role="region" class="wp-block-accordion-panel">' . $answered($pair[1])
+                . "</div>\n<!-- /wp:accordion-panel --></div>\n<!-- /wp:accordion-item -->";
+        }, $pairs);
+        return [self::parsed(
+            "<!-- wp:accordion -->\n<div role=\"group\" class=\"wp-block-accordion\">"
+                . implode("\n\n", $items) . "</div>\n<!-- /wp:accordion -->"
+        )];
     }
 
     private static function formOf($id)

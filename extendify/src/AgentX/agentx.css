@@ -33,8 +33,8 @@
 	);
 	--agentx-notice-shadow: var(--agentx-cards-shadow);
 	--color-agentx-alert: #cc1818;
-	--color-agentx-sheet: var(--color-agentx-cards);
-	--agentx-sheet-shadow: 0 -8px 24px rgb(0 0 0 / 0.12);
+	--color-agentx-docked: var(--color-agentx-chat-box);
+	--agentx-docked-dim-opacity: 40%;
 	--color-agentx-focus: var(--color-agentx-accent);
 	--color-agentx-card: var(--color-agentx-cards);
 	--color-agentx-card-border: var(
@@ -523,11 +523,8 @@
 	--color-agentx-card-image-border: var(--color-agentx-card-border);
 	--color-agentx-sheet-ink: var(--color-agentx-cards-ink);
 	--color-agentx-sheet-muted: var(--color-agentx-cards-muted);
-	--color-agentx-sheet-border: transparent;
-	--radius-agentx-sheet: var(--radius-agentx-cards);
 	--color-agentx-sheet-hover: var(--color-agentx-hover);
 	--color-agentx-sheet-line: var(--color-agentx-field-border);
-	--color-agentx-sheet-scrim: transparent;
 	--color-agentx-sheet-title-ink: var(--color-agentx-sheet-ink);
 	--text-agentx-sheet-title: 1rem;
 	--text-agentx-sheet-title--line-height: 1.5;
@@ -559,13 +556,28 @@
 	--color-agentx-commands-heading: var(--color-agentx-sheet-muted);
 	--color-agentx-commands-item-ink: var(--color-agentx-sheet-ink);
 	--color-agentx-commands-item-active: var(--color-agentx-sheet-hover);
-	--color-agentx-history-row: var(--color-agentx-card);
-	--color-agentx-history-row-border: var(--color-agentx-card-border);
-	--color-agentx-history-row-ink: var(--color-agentx-card-ink);
-	--color-agentx-history-icon: var(--color-agentx-sheet-hover);
-	--color-agentx-history-viewing: var(--color-agentx-picked);
-	--color-agentx-history-current: var(--color-agentx-accent);
-	--color-agentx-history-current-ink: var(--color-agentx-accent-ink);
+	--color-agentx-docked-ink: var(--color-agentx-chat-box-ink);
+	--color-agentx-docked-muted: var(--color-agentx-chat-box-muted);
+	--color-agentx-docked-border: var(--color-agentx-chat-box-border);
+	--color-agentx-history-rail: color-mix(
+		in srgb,
+		var(--color-agentx-docked-ink) 15%,
+		transparent
+	);
+	--color-agentx-history-dot: color-mix(
+		in srgb,
+		var(--color-agentx-docked-muted) 50%,
+		transparent
+	);
+	--color-agentx-history-dot-current: var(--color-agentx-accent);
+	--color-agentx-history-dot-previewing: var(--color-agentx-docked-ink);
+	--color-agentx-history-hover: var(--color-agentx-hover);
+	--color-agentx-history-previewing: color-mix(
+		in srgb,
+		var(--color-agentx-accent) 8%,
+		transparent
+	);
+	--color-agentx-history-line: var(--color-agentx-docked-border);
 	--color-agentx-bubble-menu: var(--color-agentx-bubble);
 	--radius-agentx-bubble-menu: calc(var(--radius-agentx-quick-edit) + 0.25rem);
 	--agentx-bubble-menu-shadow: var(--agentx-quick-edit-shadow);

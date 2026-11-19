@@ -209,8 +209,8 @@ const remember = (id, changes) => {
 };
 
 // Taking a nudge's action counts as interacting with it too.
-export const markCalled = (id) => {
-	track('nudge-taken', { nudge: id });
+export const markCalled = (id, from) => {
+	track('nudge-taken', { nudge: id, ...(from && { from }) });
 	remember(id, { calledAt: Date.now(), interactedAt: Date.now() });
 };
 

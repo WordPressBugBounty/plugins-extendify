@@ -8,6 +8,7 @@ namespace Extendify\AgentX;
 
 defined('ABSPATH') || die('No direct access.');
 
+use Extendify\AgentX\Integrations\Masteriyo;
 use Extendify\Config;
 use Extendify\PartnerData;
 use Extendify\Shared\Services\Iubenda;
@@ -68,8 +69,10 @@ class Admin
         Refreshes::watch();
         PluginWrites::allow();
         PluginAbilities::register();
+        SimplyBookSetup::register();
         WooProductImages::init();
         new Iubenda();
+        new Masteriyo();
     }
 
     /**
@@ -104,6 +107,7 @@ class Admin
                 'session' => Sessions::current(),
                 'settings' => Settings::current(),
                 'screens' => Screens::all(),
+                'drafts' => Screens::unpublished(),
                 'blockTitles' => self::blockTitles(),
                 'profile' => Profile::current(),
                 'business' => BusinessInfo::current(),
@@ -330,6 +334,7 @@ class Admin
 
             BlockIds::stamp();
             ProductParts::mark();
+            CourseParts::mark();
             Draft::show();
             // A first load plays the fade-ins; the shell's reloads would replay them, unless they show one.
             if (($preview || $logo || isset($query[Draft::PARAM])) && !isset($query[Animations::PARAM])) {
@@ -495,6 +500,12 @@ class Admin
         <?php
         // phpcs:enable Generic.Files.LineLength.TooLong
         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+        // The server never sees a hash route, so the agent would open elsewhere.
+        \wp_print_inline_script_tag(
+            '(() => { const open = document.getElementById("extendify-agentx-open");'
+            . ' const follow = () => { open.hash = location.hash; };'
+            . ' follow(); addEventListener("hashchange", follow); })();'
+        );
         \wp_print_inline_script_tag(\wp_json_encode([
             'prerender' => [[
                 'source' => 'document',
@@ -637,6 +648,7 @@ class Admin
                 'session' => Sessions::current(),
                 'settings' => Settings::current(),
                 'screens' => Screens::all(),
+                'drafts' => Screens::unpublished(),
                 'blockTitles' => self::blockTitles(),
                 'profile' => Profile::current(),
                 'business' => BusinessInfo::current(),

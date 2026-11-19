@@ -2,6 +2,7 @@ import { abilityNamed, runAbility } from '@agentx/lib/abilities';
 import { blockAt } from '@agentx/lib/block-box';
 import { brandName, editOption } from '@agentx/lib/block-names';
 import { linkContact } from '@agentx/lib/contact';
+import { updateCourse } from '@agentx/lib/courses';
 import { coverMedia } from '@agentx/lib/cover';
 import { editBlocks } from '@agentx/lib/edit-blocks';
 import { leavesShell } from '@agentx/lib/follow-site';
@@ -360,6 +361,62 @@ const productPartAt = (element) => {
 	return fields[part] ? { plugin: true, ...fields[part] } : null;
 };
 
+const COURSE_PART = '[data-extendify-course-part]';
+
+// Marked by the frame, since Masteriyo renders a course from PHP templates.
+const coursePartAt = (element) => {
+	const holder = element?.closest?.(COURSE_PART);
+	const course = Number(holder?.dataset.courseId);
+	if (!course) return null;
+	const part = holder.dataset.extendifyCoursePart;
+	if (part === 'price') {
+		return {
+			kind: 'price',
+			id: null,
+			type: 'masteriyo/course-price',
+			block: holder,
+			course,
+			// translators: An option in the small menu over an online course's price on the user's website; it changes the price.
+			label: () => __('Edit price', 'extendify-local'),
+		};
+	}
+	if (part === 'photo') {
+		// The immersive hero paints it as its background, and holds other pictures.
+		const img = holder.querySelector(':scope > img');
+		return {
+			kind: 'image',
+			logo: false,
+			course,
+			id: null,
+			type: 'masteriyo/course-image',
+			block: holder,
+			picture: img ?? holder,
+			paint: img ? null : '--masteriyo-immersive-hero-image',
+			// translators: An option in the small menu over an online course's picture on the user's website; it changes the picture.
+			label: () => __('Edit course image', 'extendify-local'),
+		};
+	}
+	const fields = {
+		name: {
+			type: 'masteriyo/course-name',
+			words: holder.querySelector('a') ?? holder,
+			// translators: An option in the small menu over an online course's name on the user's website; it changes the name.
+			label: () => __('Edit course name', 'extendify-local'),
+			save: (_, text) => updateCourse(course, { name: text }),
+		},
+		description: {
+			type: 'masteriyo/course-description',
+			words: holder,
+			rich: true,
+			full: holder.dataset.extendifyCourseFull,
+			// translators: An option in the small menu over an online course's description on the user's website; it changes the description.
+			label: () => __('Edit description', 'extendify-local'),
+			save: (_, html) => updateCourse(course, { description: html }),
+		},
+	};
+	return fields[part] ? { plugin: true, ...fields[part] } : null;
+};
+
 // Pictures the draft's replace-image changes, and the logo, a setting saved live; not ones in inner blocks.
 const PICTURES = {
 	'core/image': 'img',
@@ -461,6 +518,7 @@ const sectionAt = (element) => {
 // What Quick Edit can change where a click lands, in the innermost block there; null if nothing.
 export const editableAt = (element) => {
 	const part =
+		coursePartAt(element) ??
 		productPartAt(element) ??
 		eventAt(element) ??
 		calendarAt(element) ??
@@ -554,7 +612,7 @@ export const press = (target) => {
 export const bubbleAt = (element, { leaveUrls = [], contact = null } = {}) => {
 	const tagged = blockAt(element);
 	// A product page's part or a calendar's event holds no block id, unless one of its blocks is the one pointed at.
-	const live = element?.closest?.(`${PRODUCT_PART}, ${EVENT}`);
+	const live = element?.closest?.(`${COURSE_PART}, ${PRODUCT_PART}, ${EVENT}`);
 	const block = live && !live.contains(tagged) ? live : tagged;
 	if (!block) return null;
 	const action = actionAt(element);
@@ -566,6 +624,7 @@ export const bubbleAt = (element, { leaveUrls = [], contact = null } = {}) => {
 		type:
 			block.getAttribute(TYPE) ??
 			(block.matches(EVENT) ? 'sugar-calendar/event' : null) ??
+			coursePartAt(block)?.type ??
 			productPartAt(block)?.type ??
 			null,
 		block,
@@ -584,7 +643,12 @@ export const bubbleAt = (element, { leaveUrls = [], contact = null } = {}) => {
 
 const editLabel = ({ contact, type, block, at }) => {
 	const own =
-		at && (productPartAt(at) ?? eventAt(at) ?? calendarAt(at) ?? excerptAt(at));
+		at &&
+		(coursePartAt(at) ??
+			productPartAt(at) ??
+			eventAt(at) ??
+			calendarAt(at) ??
+			excerptAt(at));
 	if (own?.label) return own.label();
 	const plugin = at && pluginPartAt(at);
 	if (plugin) return plugin.label();
@@ -641,6 +705,7 @@ const LAYOUT = ['core/group', 'core/post-content', 'core/template-part'];
 const TRANSLATABLE = new Set([
 	'core/post-excerpt',
 	'woocommerce/product-description',
+	'masteriyo/course-description',
 	'sugar-calendar/event',
 	'core/paragraph',
 	'core/heading',

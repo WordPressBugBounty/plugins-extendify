@@ -13,6 +13,7 @@ export const updateButtonLinks = async (
 	wpPages,
 	pluginPages,
 	headerCode = '',
+	extrasPartContent = null,
 ) => {
 	// Fetch active plugins after installing plugins
 	const contactPageSlug = wpPages.find(({ originalSlug }) =>
@@ -37,6 +38,9 @@ export const updateButtonLinks = async (
 
 	if (headerCode?.match(buttonRegex)) {
 		patternsToProcess.push(headerCode);
+	}
+	if (extrasPartContent?.match(buttonRegex)) {
+		patternsToProcess.push(extrasPartContent);
 	}
 
 	// Collect the page slugs to share with the server
@@ -102,13 +106,18 @@ export const updateButtonLinks = async (
 		.filter((r) => r.status === 'fulfilled')
 		.map((r) => r.value);
 
-	const updatedHeaderCode = linkKeys
-		? headerCode.replace(new RegExp(linkKeys, 'g'), (match) => {
-				const link = suggestedLinks[match.replace(/"/g, '')];
-				if (link === '/') return `"${homeUrl}/${contactPageSlug ?? ''}"`;
-				return `"${homeUrl}/${link.replace(/^\//, '')}"`;
-			})
-		: headerCode.replace(new RegExp(buttonRegex, 'g'), 'href="#"');
+	const rewriteButtonHref = (code) =>
+		linkKeys
+			? code.replace(new RegExp(linkKeys, 'g'), (match) => {
+					const link = suggestedLinks[match.replace(/"/g, '')];
+					if (link === '/') return `"${homeUrl}/${contactPageSlug ?? ''}"`;
+					return `"${homeUrl}/${link.replace(/^\//, '')}"`;
+				})
+			: code.replace(new RegExp(buttonRegex, 'g'), 'href="#"');
+
+	const updatedHeaderCode = rewriteButtonHref(headerCode);
+	const updatedExtrasPartContent =
+		extrasPartContent != null ? rewriteButtonHref(extrasPartContent) : null;
 
 	const updatedPages = wpPages
 		// Add the new pages into the wpPages array
@@ -119,7 +128,11 @@ export const updateButtonLinks = async (
 			return { ...p, originalSlug };
 		});
 
-	return { wpPages: updatedPages, headerCode: updatedHeaderCode };
+	return {
+		wpPages: updatedPages,
+		headerCode: updatedHeaderCode,
+		extrasPartContent: updatedExtrasPartContent,
+	};
 };
 
 export const updateSinglePageLinksToSections = async (
@@ -127,10 +140,15 @@ export const updateSinglePageLinksToSections = async (
 	pages,
 	options,
 	headerCode = '',
+	extrasPartContent = null,
 ) => {
 	let homePageContent = wpPages?.[0]?.content?.raw;
-	if (!homePageContent) return { wpPages, headerCode };
+	if (!homePageContent) return { wpPages, headerCode, extrasPartContent };
 	const { objective, activePlugins, landingPageCTALink } = options;
+	const rewriteHref = (code, replacement) =>
+		code != null
+			? code.replaceAll(/href="(#extendify-[\w|-]+)"/gi, replacement)
+			: code;
 
 	/**
 	 * Special case handling for landing page sites.
@@ -158,6 +176,7 @@ export const updateSinglePageLinksToSections = async (
 				/href="(#extendify-[\w|-]+)"/gi,
 				`href="${ctaHref}"`,
 			),
+			extrasPartContent: rewriteHref(extrasPartContent, `href="${ctaHref}"`),
 		};
 	}
 
@@ -205,20 +224,22 @@ export const updateSinglePageLinksToSections = async (
 				/href="(#extendify-[\w|-]+)"/gi,
 				'href="#"',
 			),
+			extrasPartContent: rewriteHref(extrasPartContent, 'href="#"'),
 		};
 	}
 
 	// get the suggested links from the AI and send both the patterns and the plugin pages.
 	const { suggestedLinks } =
 		(await getLinkSuggestions({
-			pageContent: headerCode
-				? `${homePageContent}\n${headerCode}`
-				: homePageContent,
+			pageContent: [homePageContent, headerCode, extrasPartContent]
+				.filter(Boolean)
+				.join('\n'),
 			availablePages: allAvailablePages,
 		})) || {};
 
 	// replace the links
 	let updatedHeaderCode = headerCode;
+	let updatedExtrasPartContent = extrasPartContent;
 	homePageContent = Object.keys(suggestedLinks ?? {}).reduce((content, key) => {
 		const slug = suggestedLinks[key];
 
@@ -229,6 +250,12 @@ export const updateSinglePageLinksToSections = async (
 			: `"${homeUrl}/#${slug}"`;
 
 		updatedHeaderCode = updatedHeaderCode.replaceAll(`"${key}"`, newLink);
+		if (updatedExtrasPartContent != null) {
+			updatedExtrasPartContent = updatedExtrasPartContent.replaceAll(
+				`"${key}"`,
+				newLink,
+			);
+		}
 		return content.replaceAll(`"${key}"`, newLink);
 	}, homePageContent);
 
@@ -238,7 +265,11 @@ export const updateSinglePageLinksToSections = async (
 		content: homePageContent,
 	});
 
-	return { wpPages, headerCode: updatedHeaderCode };
+	return {
+		wpPages,
+		headerCode: updatedHeaderCode,
+		extrasPartContent: updatedExtrasPartContent,
+	};
 };
 
 const getLinkSuggestions = async ({ pageContent, availablePages }) => {

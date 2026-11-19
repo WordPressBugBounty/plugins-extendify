@@ -2,16 +2,31 @@ import apiFetch from '@wordpress/api-fetch';
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 
+// Overlapping POSTs can land out of order and bring back a dismissed card.
+let unsavedCards;
+let saving = false;
+
+const save = async () => {
+	saving = true;
+	while (unsavedCards) {
+		const cards = unsavedCards;
+		unsavedCards = undefined;
+		try {
+			await apiFetch({
+				path: '/extendify/v1/shared/update-user-meta',
+				method: 'POST',
+				data: { option: 'notification_state', value: { cards } },
+			});
+		} catch {}
+	}
+	saving = false;
+};
+
 const storage = {
-	setItem: (_name, store) =>
-		apiFetch({
-			path: '/extendify/v1/shared/update-user-meta',
-			method: 'POST',
-			data: {
-				option: 'notification_state',
-				value: { cards: store.state.cards },
-			},
-		}),
+	setItem: (_name, store) => {
+		unsavedCards = store.state.cards;
+		if (!saving) return save();
+	},
 };
 
 const now = () => new Date().toISOString();

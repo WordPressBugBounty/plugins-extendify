@@ -98,9 +98,30 @@ class Image extends Edit
                 return $tags->get_updated_html();
             }
 
-            return $opening;
+            return self::withPicture($opening, $image);
         });
+        // A full overlay, as a cover drawn only in color has, would hide the picture.
+        if (($attrs['dimRatio'] ?? 100) >= 100 && $changed['innerContent'] !== $block['innerContent']) {
+            $attrs['dimRatio'] = 50;
+            $changed = self::withOpening($changed, function ($opening) {
+                return preg_replace('/ ?\bhas-background-dim-100\b/', '', $opening, 1);
+            });
+        }
         return array_merge($changed, ['attrs' => $attrs]);
+    }
+
+    // A cover drawn only in color has no picture to swap, so it goes first, as core's save writes it.
+    private static function withPicture($opening, array $image)
+    {
+        $end = strpos($opening, '>');
+        if ($end === false) {
+            return $opening;
+        }
+
+        $tags = new \WP_HTML_Tag_Processor('<img class="wp-block-cover__image-background" data-object-fit="cover"/>');
+        $tags->next_tag();
+        self::pictured($tags, $image);
+        return substr($opening, 0, $end + 1) . $tags->get_updated_html() . substr($opening, $end + 1);
     }
 
     private static function mediaText(array $block, array $image)

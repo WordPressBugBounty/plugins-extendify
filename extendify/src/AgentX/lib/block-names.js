@@ -298,6 +298,8 @@ const custom = () => _x('Custom block', 'block name', 'extendify-local');
 // Any other block the site registered keeps WordPress's own title, already in the site's language.
 const wordpressTitle = (type) => window.extAgentXData?.blockTitles?.[type];
 
+export const ownName = (type) => NAMES[type]?.()[0];
+
 export const blockName = (type) =>
 	NAMES[type]?.()[0] ?? wordpressTitle(type) ?? custom();
 

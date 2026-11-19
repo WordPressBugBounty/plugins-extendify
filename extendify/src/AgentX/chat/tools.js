@@ -278,10 +278,6 @@ export const listedTools = () => [
 	{ name: 'look-up' },
 	{ name: 'create-page' },
 	{ name: 'create-post' },
-	// No tool: it tells the backend a map can come from a link or an address, not only embed code.
-	{ name: 'build-map' },
-	// No tool: it tells the backend edit-blocks can hide or show the site title beside the logo.
-	{ name: 'logo-title' },
 	...(useStoreGuideStore.getState().available ? [{ name: 'store-guide' }] : []),
 	// Parked for the Site Guide, so no workflow can open it.
 	...DRAWN.filter((name) => name !== 'choose-layout')

@@ -14,6 +14,7 @@ import {
 	squared,
 	uploadImage,
 } from '@agentx/lib/site-images';
+import { chooseOn, useChooseStore } from '@agentx/state/choose-image';
 import { useSavedImageStore } from '@agentx/state/saved-image';
 import { flushSync, useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -202,11 +203,26 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 		if (problem && !sheet) zone.current?.focus();
 	}, [problem, sheet]);
 
+	const choose =
+		which === 'block' && typeof part.input?.choose === 'string'
+			? part.input.choose.trim()
+			: '';
+	const chooseAsked = useChooseStore((state) => state.call === part.toolCallId);
+	useEffect(() => {
+		if (!chooseAsked) return;
+		chooseOn(null);
+		if (choose && !demo) fromWords(choose);
+	}, [chooseAsked]);
+
 	// What the message already said opens the card, so it isn't asked again.
 	useEffect(() => {
-		const { tab, search, prompt, make, use: picks } = part.input ?? {};
+		const { tab, search, prompt, make, use: picks, auto } = part.input ?? {};
 		const first = !started.has(part.toolCallId);
 		started.add(part.toolCallId);
+		if (auto && choose) {
+			if (first && !demo) fromWords(choose);
+			return;
+		}
 		if (picks === 'logo' && which === 'icon') {
 			if (!first || demo) return;
 			currentImage('logo').then(
@@ -233,6 +249,7 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 
 	return {
 		which,
+		choose,
 		block,
 		sources,
 		tabs,

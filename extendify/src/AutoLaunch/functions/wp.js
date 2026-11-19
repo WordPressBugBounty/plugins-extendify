@@ -57,6 +57,13 @@ export const getPageById = async (id) => {
 
 const getTemplateParts = () => apiFetch({ path: '/wp/v2/template-parts' });
 
+export const getMobileMenu = async () => {
+	const parts = await getTemplateParts();
+	return parts.find(
+		({ theme, slug }) => theme === 'extendable' && slug === 'mobile-menu',
+	);
+};
+
 export const getHeadersAndFooters = async ({ useNavFooter = false } = {}) => {
 	const patterns = await getTemplateParts();
 	const extendablePatterns = patterns.filter(

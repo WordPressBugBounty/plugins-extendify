@@ -31,6 +31,15 @@ class PluginsController
         ]);
     }
 
+    // The shell loads the page list once, so a page made or published in the chat reads it again.
+    public static function screens()
+    {
+        return new \WP_REST_Response([
+            'screens' => Screens::all(),
+            'drafts' => Screens::unpublished(),
+        ]);
+    }
+
     public static function install(\WP_REST_Request $request)
     {
         $params = $request->get_json_params() ?: [];

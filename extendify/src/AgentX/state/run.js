@@ -7,5 +7,7 @@ export const useRunStore = create(() => ({
 	// A change to the page itself is landing, which is all the site's own toast says.
 	changing: false,
 	answering: false,
+	// The card whose typed-over words are being read, hidden while the status shows.
+	checking: null,
 	blurred: false,
 }));

@@ -10,13 +10,20 @@ const headers = {
 	'X-Extendify': 'true',
 };
 
-const { urlParams, activeTests } = window.extLaunchData;
-const { multilingual } = urlParams ?? {};
-// Insights filters multilingual as a boolean
-const urlParameters =
-	typeof multilingual === 'string'
-		? { ...urlParams, multilingual: true, multilingualLocale: multilingual }
-		: urlParams;
+const { urlParams: pageUrlParams, activeTests } = window.extLaunchData;
+
+const linkParams = () => {
+	if (Object.keys(pageUrlParams ?? {}).length) return pageUrlParams;
+	// The update reload arrives with no link in the URL; the store kept it, under mapped keys.
+	const { landingPage, landingPageCTALink, ...rest } =
+		useLaunchDataStore.getState()?.urlParams ?? {};
+	return {
+		...rest,
+		'landing-page': landingPage ? 'clickthrough' : undefined,
+		'cta-link': landingPageCTALink,
+	};
+};
+
 export const checkIn = ({
 	stage,
 	description,
@@ -27,6 +34,13 @@ export const checkIn = ({
 	const { type, category, structure, objective } = siteProfile;
 	const { siteId, partnerId, homeUrl, wpLanguage } = reqDataBasics;
 	const attempt = useLaunchDataStore.getState()?.attempt || 1;
+	const urlParams = linkParams();
+	const { multilingual } = urlParams;
+	// Insights filters multilingual as a boolean
+	const urlParameters =
+		typeof multilingual === 'string'
+			? { ...urlParams, multilingual: true, multilingualLocale: multilingual }
+			: urlParams;
 
 	const payload = JSON.stringify({
 		...reqDataBasics,
@@ -73,7 +87,7 @@ export const checkIn = ({
 		headers,
 		body: payload,
 		keepalive: true,
-	});
+	}).catch(() => null);
 };
 
 const probeFailureReason = async () => {

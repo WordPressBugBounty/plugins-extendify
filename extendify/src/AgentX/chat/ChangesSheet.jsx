@@ -1,5 +1,5 @@
-import { Sheet } from '@agentx/chat/Sheet';
-import { HISTORY_ACTION } from '@agentx/chat/styles';
+import { Docked } from '@agentx/chat/Docked';
+import { HISTORY_ACTION, HISTORY_FOLD } from '@agentx/chat/styles';
 import {
 	ago,
 	changeLabel,
@@ -11,34 +11,18 @@ import {
 	styledLabel,
 } from '@agentx/lib/changes';
 import { discard, draftUrl, restore } from '@agentx/lib/draft';
-import { askLive } from '@agentx/lib/draft-actions';
+import { askLive, markUndid } from '@agentx/lib/draft-actions';
 import { pageUrl } from '@agentx/lib/follow-site';
 import { showCurrent, showDraft } from '@agentx/lib/show-draft';
 import { coverWhile, switchSite } from '@agentx/lib/switch-site';
 import { useDraftStore } from '@agentx/state/draft';
 import { useRunStore } from '@agentx/state/run';
+import { Tooltip } from '@agentx/Tooltip';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	backup,
-	blockDefault,
-	brush,
-	chevronDown,
-	cog,
-	color,
-	Icon,
-	layout,
-	pencil,
-	published,
-	shadow,
-	styles,
-	trash,
-	typography,
-} from '@wordpress/icons';
+import { cog, color, Icon, pencil, trash } from '@wordpress/icons';
 
 const AT = 'extendify-draft-at';
-// A card's edits take at most this many lines, Show more included.
-const OP_LINES = 2;
 const { variations = [] } = window.extAgentXData ?? {};
 
 const siteFrame = () => document.getElementById('extendify-agentx-site');
@@ -51,36 +35,14 @@ const atUrl = (version, id) => {
 	return url.href;
 };
 
-const Tag = ({ children, outline }) => (
-	<span
-		className={`rounded-full px-1.5 py-px text-agentx-caption font-medium whitespace-nowrap ${
-			outline
-				? 'bg-transparent text-agentx-history-viewing ring-1 ring-agentx-history-viewing ring-inset'
-				: 'bg-agentx-history-current text-agentx-history-current-ink'
-		}`}
-	>
-		{children}
-	</span>
-);
-
-const ICONS = {
-	colors: color,
-	fonts: typography,
-	vibe: brush,
-	animation: shadow,
-	layout,
-	variation: styles,
-	restore: backup,
-};
-
 const OP_ICONS = { attributes: cog, remove: trash };
 // A request's palette color or theme setting joins its block edits in one change.
 const EDITS = ['block', 'palette', 'settings'];
 
-const Ops = ({ version, expanded, onToggle }) => {
-	if (!EDITS.includes(version.kind)) return null;
+const editsOf = (version) => {
+	if (!EDITS.includes(version.kind)) return [];
 	const onePage = pagesOf(version).length === 1;
-	const lines = [
+	return [
 		...version.changed.map((item, at) => ({
 			key: `${item.block}:${at}`,
 			icon: OP_ICONS[item.op] ?? pencil,
@@ -92,134 +54,41 @@ const Ops = ({ version, expanded, onToggle }) => {
 			text: styledLabel(item),
 		})),
 	];
-	if (!lines.length) return null;
-	const folds = lines.length > OP_LINES;
-	const hidden = lines.length - (OP_LINES - 1);
-	return (
-		<div className="ms-1 flex flex-col gap-1 border-0 border-s-2 border-solid border-agentx-history-row-border ps-3">
-			<ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[0.8125rem] leading-[1.125rem] text-agentx-history-row-ink">
-				{(folds && !expanded ? lines.slice(0, OP_LINES - 1) : lines).map(
-					(line) => (
-						<li key={line.key} className="flex items-start gap-1.5">
-							<Icon
-								icon={line.icon}
-								size={16}
-								className="mt-px shrink-0 fill-agentx-sheet-muted"
-							/>
-							<span className="min-w-0 break-words">{line.text}</span>
-						</li>
-					),
-				)}
-			</ul>
-			{folds && (
-				<button
-					type="button"
-					aria-expanded={expanded}
-					onClick={onToggle}
-					className={`${HISTORY_ACTION} ms-[1.375rem] self-start`}
-				>
-					{expanded
-						? // translators: Folds a group of edits in the AI Agent's list of unsaved changes back to its first few.
-							__('Show fewer', 'extendify-local')
-						: sprintf(
-								// translators: %d is how many more edits a group in the AI Agent's list of unsaved changes holds, shown when pressed.
-								_n('Show %d more', 'Show %d more', hidden, 'extendify-local'),
-								hidden,
-							)}
-				</button>
-			)}
-		</div>
-	);
 };
 
-const EDGE =
-	'absolute inset-y-0 rounded-agentx-control border border-solid border-agentx-history-row-border bg-agentx-history-row transition-[inset-inline-end,color] duration-150 ease-out motion-reduce:transition-none';
+const rail = ({ first, last }) =>
+	[
+		'before:absolute before:start-4 before:w-px before:bg-agentx-history-rail',
+		first ? 'before:top-4.5' : 'before:top-0',
+		last ? 'before:bottom-[calc(100%-1.125rem)]' : 'before:bottom-0',
+		first && last ? 'before:hidden' : '',
+	].join(' ');
 
-// The card under a closed deck's top one, extended on hover to reveal the down arrow.
-const Edges = ({ more, onOpen }) => (
-	<button
-		type="button"
-		aria-expanded="false"
-		aria-label={sprintf(
-			// translators: %d is how many earlier changes to one thing, like other colors put on a button in a row, sit under the newest in the AI Agent's list of unsaved changes. Screen reader name for the down arrow that opens them.
-			_n('Expand %d more', 'Expand %d more', more, 'extendify-local'),
-			more,
-		)}
-		onClick={onOpen}
-		className={`${EDGE} agentx-focus -z-10 start-2 -end-2 flex translate-y-2 cursor-pointer items-center justify-end p-0 text-agentx-sheet-muted group-focus-within/deck:-end-4 group-hover/deck:-end-4 hover:text-agentx-history-row-ink`}
-	>
-		<Icon
-			icon={chevronDown}
-			size={16}
-			className="fill-current opacity-0 transition-opacity duration-150 ease-out group-focus-within/deck:opacity-100 group-hover/deck:opacity-100 motion-reduce:transition-none"
-		/>
-	</button>
-);
+const dotOf = ({ nested, current, viewing }) => {
+	if (current) return 'size-2 bg-agentx-history-dot-current';
+	const size = nested ? 'size-1' : 'size-1.5';
+	return `${size} ${viewing ? 'bg-agentx-history-dot-previewing' : 'bg-agentx-history-dot'}`;
+};
 
-const Row = ({
-	icon,
-	label,
-	ops,
-	meta,
-	tags,
-	current,
-	viewing,
-	actions,
-	deck,
-	nested,
-}) => (
-	<li
-		className={`group relative flex items-start gap-3 rounded-agentx-control border border-solid bg-agentx-history-row p-3 ${
-			viewing && !current
-				? 'border-agentx-history-viewing ring-4 ring-agentx-history-viewing/15'
-				: 'border-agentx-history-row-border'
-		} ${deck && !deck.open ? 'group/deck me-2 mb-2' : ''} ${nested ? 'ms-4' : ''}`}
-	>
-		{deck && !deck.open && <Edges more={deck.tried} onOpen={deck.onToggle} />}
-		<span className="-mt-1 flex size-7 shrink-0 items-center justify-center rounded-full bg-agentx-history-icon text-agentx-history-row-ink">
-			<Icon icon={icon} size={20} className="fill-current" />
-		</span>
-		<span className="flex min-w-0 flex-1 flex-col gap-1.5">
-			<span
-				title={label}
-				className="line-clamp-2 text-agentx-body font-medium break-words text-agentx-history-row-ink"
-			>
-				{label}
-			</span>
-			{ops}
-			<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-agentx-caption text-agentx-sheet-muted [@media(hover:hover)]:relative">
-				<span>{meta}</span>
-				{tags}
-				{actions && (
-					// Floating keeps the hidden buttons from holding a blank line; touch can't hover, so it shows them.
-					// A row in preview keeps them in line, or End preview would cover its Viewing tag.
-					<span
-						className={`flex items-center gap-1.5 whitespace-nowrap ${
-							viewing
-								? ''
-								: 'transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:absolute [@media(hover:hover)]:-inset-y-1 [@media(hover:hover)]:end-0 [@media(hover:hover)]:ps-6 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:ltr:bg-[image:linear-gradient(to_left,var(--color-agentx-history-row)_calc(100%-1.5rem),transparent)] [@media(hover:hover)]:rtl:bg-[image:linear-gradient(to_right,var(--color-agentx-history-row)_calc(100%-1.5rem),transparent)]'
-						}`}
-					>
-						{actions}
-					</span>
-				)}
-			</span>
-		</span>
-	</li>
-);
+// Centered on the rail, and larger than the dot so its time is easy to hover.
+const DOT_AT =
+	'absolute top-2.5 start-[8.5px] size-4 items-center justify-center';
 
-// Every change since the last save, newest first, to look at again or go back to.
+// Every change in the draft, saved or not, newest first, to look at again or go back to.
 export const ChangesSheet = ({ changes, onClose }) => {
 	const sheet = useRef(null);
 	const live = useDraftStore();
 	const working = useRunStore((state) => state.working);
 	const stuck = live.clashes.length > 0;
 	const draft = changes ?? live;
-	const [previewing, setPreviewing] = useState(null);
-	const [expanded, setExpanded] = useState([]);
-	const [opened, setOpened] = useState([]);
-	// A demo state names its open decks, since the sheet stays mounted between states.
-	const open = changes?.opened ?? opened;
+	const [previewingNow, setPreviewing] = useState(null);
+	const [editsOpen, setEditsOpen] = useState([]);
+	const [decksOpen, setDecksOpen] = useState([]);
+	const [olderOpen, setOlderOpen] = useState(false);
+	// A demo state names what it opens, since the panel stays mounted between states.
+	const previewing = changes?.previewing ?? previewingNow;
+	const openDecks = changes?.opened ?? decksOpen;
+	const openEdits = changes?.edits ?? editsOpen;
 	const [busy, setBusy] = useState(false);
 	const [problem, setProblem] = useState(null);
 	const { rows, savedId, refused, shown } = historyOf(draft);
@@ -231,7 +100,7 @@ export const ChangesSheet = ({ changes, onClose }) => {
 		sheet.current?.focus({ preventScroll: true });
 	}, []);
 
-	// A preview lasts only while the sheet is open.
+	// A preview lasts only while the panel is open.
 	const close = async () => {
 		if (busy) return;
 		onClose();
@@ -258,6 +127,7 @@ export const ChangesSheet = ({ changes, onClose }) => {
 					{ pressed: true },
 				),
 			);
+			markUndid();
 			onClose();
 			// A restore that left the draft as it was switches nothing, so the preview would stay.
 			if (previewing !== null) await showCurrent();
@@ -272,183 +142,320 @@ export const ChangesSheet = ({ changes, onClose }) => {
 				return;
 			}
 			setProblem(
-				// translators: Shown in the AI Agent's list of unsaved changes when going back to one of them failed.
+				// translators: Shown in the AI Agent's history of changes when going back to one of them failed.
 				__("Couldn't go back to that. Please try again.", 'extendify-local'),
 			);
 			setBusy(false);
 		}
 	};
 
-	const toggleDeck = (versionId) =>
-		setOpened((open) =>
+	const toggle = (set, versionId) =>
+		set((open) =>
 			open.includes(versionId)
 				? open.filter((each) => each !== versionId)
 				: [...open, versionId],
 		);
 
-	const toggle = (versionId) =>
-		setExpanded((open) =>
-			open.includes(versionId)
-				? open.filter((each) => each !== versionId)
-				: [...open, versionId],
-		);
+	const holds = (versions) =>
+		versions.some(({ id }) => id === shown || id === previewing);
 
-	const actions = (versionId, current) =>
-		current ? null : (
-			<>
-				<button
-					type="button"
-					aria-disabled={busy || working}
-					onClick={() => preview(versionId)}
-					// Same-property utilities sort by name, so a plain one would lose to the action's ink.
-					className={`${HISTORY_ACTION} ${previewing === versionId ? 'not-aria-disabled:text-agentx-history-viewing' : ''}`}
-				>
-					{previewing === versionId
-						? // translators: Stops showing one of the changes in the AI Agent's list of unsaved changes, and shows the site as it is now.
-							__('End preview', 'extendify-local')
-						: // translators: Shows the site as it was at one of the changes in the AI Agent's list of unsaved changes, until the list closes.
-							__('Preview', 'extendify-local')}
-				</button>
-				<span aria-hidden="true">·</span>
-				<button
-					type="button"
-					aria-disabled={busy || stuck || working}
-					onClick={() => restoreTo(versionId)}
-					className={HISTORY_ACTION}
-				>
-					{
-						// translators: Goes back to one of the changes in the AI Agent's list of unsaved changes, as a new change.
-						__('Restore', 'extendify-local')
-					}
-				</button>
-			</>
-		);
+	// A run folds behind its newest, unless the site shows or previews one of the others.
+	const rowsOf = ([top, ...tried]) => {
+		const open = openDecks.includes(top.id) || holds(tried);
+		return [
+			{ version: top, tried },
+			...(open ? tried.map((version) => ({ version, nested: true })) : []),
+		];
+	};
 
-	const tagsOf = ({ current, undone, live, versionId }) => (
-		<>
-			{live && (
-				<Tag outline>
-					{
-						// translators: Marks a change in the AI Agent's history that saved on the site at once, like a new logo, so there is nothing to discard.
-						__('Saved', 'extendify-local')
-					}
-				</Tag>
-			)}
-			{versionId === savedId && savedId !== 0 && (
-				<Tag outline>
-					{
-						// translators: Marks the change visitors see now, the last one saved, in the AI Agent's history of changes.
-						__('Live', 'extendify-local')
-					}
-				</Tag>
-			)}
-			{current && (
-				<Tag>
-					{
-						// translators: Marks the change the site shows now in the AI Agent's list of unsaved changes.
-						__('Current', 'extendify-local')
-					}
-				</Tag>
-			)}
-			{undone && (
-				<Tag outline>
-					{
-						// translators: Marks a saved change that was undone, which the next Save takes off the live site, in the AI Agent's list of unsaved changes.
-						__('Undone', 'extendify-local')
-					}
-				</Tag>
-			)}
-			{previewing === versionId && (
-				<Tag outline>
-					{
-						// translators: Marks the change the site is showing as a preview in the AI Agent's list of unsaved changes.
-						__('Viewing', 'extendify-local')
-					}
-				</Tag>
-			)}
-		</>
+	const savedAt = rows.findIndex(({ id }) => id === savedId);
+	const newer = savedAt < 0 ? rows : rows.slice(0, savedAt);
+	// A save refused for one source leaves changes older than it unsaved.
+	const unsaved = (version) => refused && !version.saved;
+	const stretches = [];
+	for (const version of savedAt < 0 ? [] : rows.slice(savedAt)) {
+		const last = stretches.at(-1);
+		if (last && unsaved(last[0]) === unsaved(version)) last.push(version);
+		else stretches.push([version]);
+	}
+	// A run across the save line would fold unsaved changes under saved ones.
+	const decksOn = (side) =>
+		stretches.filter(([first]) => unsaved(first) === side).flatMap(decksOf);
+	const [lastSave, ...olderDecks] = savedAt < 0 ? [null] : decksOn(false);
+	const forced = holds(olderDecks.flat());
+	const showOlder = (changes?.older ?? olderOpen) || forced;
+	const items = [
+		...[...decksOf(newer), ...decksOn(true)].flatMap(rowsOf),
+		{ live: true },
+		...(lastSave ? rowsOf(lastSave) : [{ version: null }]),
+		...(showOlder ? olderDecks.flatMap(rowsOf) : []),
+		...(olderDecks.length && !forced ? [{ older: true }] : []),
+	];
+
+	const actions = (versionId, viewing) => (
+		<span
+			className={`flex items-center gap-1.5 whitespace-nowrap ${
+				viewing
+					? ''
+					: '[@media(hover:hover)]:not-group-focus-within/row:not-group-hover/row:sr-only'
+			}`}
+		>
+			<button
+				type="button"
+				aria-disabled={busy || working}
+				onClick={() => preview(versionId)}
+				className={HISTORY_ACTION}
+			>
+				{viewing
+					? // translators: Stops showing one of the changes in the AI Agent's history of changes, and shows the site as it is now.
+						__('End preview', 'extendify-local')
+					: // translators: Shows the site as it was at one of the changes in the AI Agent's history of changes, until the history closes.
+						__('Preview', 'extendify-local')}
+			</button>
+			<span aria-hidden="true" className="text-agentx-docked-muted">
+				·
+			</span>
+			<button
+				type="button"
+				aria-disabled={busy || stuck || working}
+				onClick={() => restoreTo(versionId)}
+				className={HISTORY_ACTION}
+			>
+				{
+					// translators: Goes back to one of the changes in the AI Agent's history of changes, as a new change.
+					__('Restore', 'extendify-local')
+				}
+			</button>
+		</span>
 	);
 
+	const statusOf = (version, current) => {
+		if (current) {
+			// translators: Marks the change the site shows now in the AI Agent's history of changes.
+			return __('Current', 'extendify-local');
+		}
+		if (!version) return null;
+		if (version.undone) {
+			// translators: Marks a saved change that was undone, which the next Save takes off the live site, in the AI Agent's history of changes.
+			return __('Undone', 'extendify-local');
+		}
+		if (version.kind === 'live') {
+			// translators: Marks a change in the AI Agent's history that saved on the site at once, like a new logo, so there is nothing to discard.
+			return __('Saved', 'extendify-local');
+		}
+		return null;
+	};
+
+	const row = ({ version, tried = [], nested }, ends) => {
+		const versionId = version?.id ?? savedId;
+		const current = version ? versionId === shown : savedIsCurrent;
+		const viewing = previewing === versionId;
+		const edits = version ? editsOf(version) : [];
+		const editsShown = openEdits.includes(versionId);
+		const deckOpen = tried.length > 0 && rowsOf([version, ...tried]).length > 1;
+		const deckForced = holds(tried);
+		const status = statusOf(version, current);
+		const dot = (
+			<span
+				aria-hidden="true"
+				data-dot
+				className={`rounded-full ${dotOf({ nested, current, viewing })}`}
+			/>
+		);
+		const label = version
+			? changeLabel(version, draft.versions, variations)
+			: // translators: The bottom of the AI Agent's history of changes before anything was saved: the site as it was last saved, live for visitors.
+				__('Last saved', 'extendify-local');
+		return (
+			<div
+				data-row
+				className={`group/row relative flex items-start gap-2 rounded-agentx-control py-2 pe-2.5 transition-colors motion-reduce:transition-none ${rail(ends)} ${nested ? 'ps-11' : 'ps-8'} ${viewing ? 'bg-agentx-history-previewing' : 'hover:bg-agentx-history-hover'}`}
+			>
+				{version ? (
+					<Tooltip text={ago(version.at)} className={DOT_AT}>
+						{dot}
+					</Tooltip>
+				) : (
+					<span className={`flex ${DOT_AT}`}>{dot}</span>
+				)}
+				<span className="flex min-w-0 flex-1 flex-col gap-1">
+					<span className="flex min-w-0 items-baseline gap-1.5 text-agentx-body">
+						<span title={label} className="min-w-0 truncate">
+							{label}
+						</span>
+						{version && <span className="sr-only">{ago(version.at)}</span>}
+						{edits.length > 0 && (
+							<button
+								type="button"
+								aria-expanded={editsShown}
+								aria-label={
+									editsShown
+										? // translators: Screen reader name for Hide, which folds the list of edits one change made in the AI Agent's history of changes.
+											__('Hide edits', 'extendify-local')
+										: undefined
+								}
+								onClick={() => toggle(setEditsOpen, versionId)}
+								className={HISTORY_FOLD}
+							>
+								{editsShown
+									? // translators: Folds a list that was opened in the AI Agent's history of changes. Keep it short.
+										__('Hide', 'extendify-local')
+									: sprintf(
+											// translators: %d is how many edits, like a heading's text, one change made in the AI Agent's history of changes. Pressed, it lists them. Keep it short.
+											_n(
+												'%d edit',
+												'%d edits',
+												edits.length,
+												'extendify-local',
+											),
+											edits.length,
+										)}
+							</button>
+						)}
+						{tried.length > 0 && !deckForced && (
+							<Tooltip
+								text={
+									deckOpen
+										? __('Hide earlier changes', 'extendify-local')
+										: sprintf(
+												// translators: %d is how many earlier changes to one thing, like other colors put on a button in a row, are folded under the newest in the AI Agent's history of changes. Tooltip on the +N that lists them.
+												_n(
+													'Show %d earlier change',
+													'Show %d earlier changes',
+													tried.length,
+													'extendify-local',
+												),
+												tried.length,
+											)
+								}
+							>
+								<button
+									type="button"
+									aria-expanded={deckOpen}
+									aria-label={
+										deckOpen
+											? // translators: Screen reader name for Hide, which folds the earlier changes to one thing, like other colors put on a button in a row, in the AI Agent's history of changes.
+												__('Hide earlier changes', 'extendify-local')
+											: sprintf(
+													// translators: %d is how many earlier changes to one thing, like other colors put on a button in a row, sit under the newest in the AI Agent's history of changes. Screen reader name for the +N that lists them.
+													_n(
+														'+%d earlier change',
+														'+%d earlier changes',
+														tried.length,
+														'extendify-local',
+													),
+													tried.length,
+												)
+									}
+									onClick={() => toggle(setDecksOpen, version.id)}
+									className={HISTORY_FOLD}
+								>
+									{deckOpen
+										? __('Hide', 'extendify-local')
+										: sprintf(
+												// translators: %d is how many earlier changes to one thing, like other colors put on a button in a row, fold under the newest in the AI Agent's history of changes. Pressed, it lists them. Keep it short.
+												__('+%d', 'extendify-local'),
+												tried.length,
+											)}
+								</button>
+							</Tooltip>
+						)}
+					</span>
+					{editsShown && (
+						<ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-agentx-caption text-agentx-docked-ink">
+							{edits.map((line) => (
+								<li key={line.key} className="flex items-start gap-1.5">
+									<Icon
+										icon={line.icon}
+										size={16}
+										className="shrink-0 fill-agentx-docked-muted"
+									/>
+									<span className="min-w-0 break-words">{line.text}</span>
+								</li>
+							))}
+						</ul>
+					)}
+				</span>
+				<span className="flex h-5 shrink-0 items-center gap-2.5 text-agentx-caption whitespace-nowrap">
+					{status && (
+						<span
+							className={
+								current ? 'text-agentx-docked-ink' : 'text-agentx-docked-muted'
+							}
+						>
+							{status}
+						</span>
+					)}
+					{!current && actions(versionId, viewing)}
+				</span>
+			</div>
+		);
+	};
+
+	const liveLine = (ends) => (
+		<div
+			className={`relative flex items-center gap-2 pt-3 pe-2.5 pb-1 ps-8 text-agentx-caption text-agentx-docked-muted ${rail(ends)}`}
+		>
+			<span>
+				{lastSave
+					? sprintf(
+							// translators: %s is how long ago the site was last saved, like 41 minutes ago. A line in the AI Agent's history of changes over the change visitors see now.
+							__('Live on your site · saved %s', 'extendify-local'),
+							ago(lastSave[0].at),
+						)
+					: // translators: A line in the AI Agent's history of changes over the site visitors see now, before anything was saved through the agent.
+						__('Live on your site', 'extendify-local')}
+			</span>
+			<span aria-hidden="true" className="h-px flex-1 bg-agentx-history-line" />
+		</div>
+	);
+
+	const endsAt = (at) => ({ first: at === 0, last: at === items.length - 1 });
+
 	return (
-		<Sheet
+		<Docked
 			sheet={sheet}
 			title={
 				// translators: Heading of the AI Agent's history of changes, saved or not.
 				__('History', 'extendify-local')
 			}
 			closeLabel={
-				// translators: Closes the AI Agent's list of unsaved changes, and ends any preview from it.
+				// translators: Closes the AI Agent's history of changes, and ends any preview from it.
 				__('Close', 'extendify-local')
 			}
 			onClose={close}
 		>
-			<ol className="isolate m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4">
-				{decksOf(rows).flatMap(([top, ...tried]) => {
-					// A deck holding the change the site shows opens, so its Current tag shows.
-					const deckOpen =
-						open.includes(top.id) || tried.some(({ id }) => id === shown);
-					const rowOf = (version, more) => {
-						const current = version.id === shown;
+			<ol className="m-0 flex min-h-0 list-none flex-col overflow-y-auto px-1.5 pt-0 pb-2 text-agentx-docked-ink">
+				{items.map((item, at) => {
+					if (item.live) return null;
+					if (item.older) {
 						return (
-							<Row
-								key={version.id}
-								icon={ICONS[version.kind] ?? blockDefault}
-								label={changeLabel(version, draft.versions, variations)}
-								ops={
-									<Ops
-										version={version}
-										expanded={expanded.includes(version.id)}
-										onToggle={() => toggle(version.id)}
-									/>
-								}
-								meta={ago(version.at)}
-								current={current}
-								viewing={previewing === version.id}
-								tags={tagsOf({
-									current,
-									undone: version.undone,
-									live: version.kind === 'live',
-									versionId: version.id,
-								})}
-								actions={actions(version.id, current)}
-								{...more}
-							/>
+							<li key="older" className={`relative ps-6 ${rail(endsAt(at))}`}>
+								<button
+									type="button"
+									aria-expanded={showOlder}
+									onClick={() => setOlderOpen((open) => !open)}
+									className={`${HISTORY_FOLD} my-1.5 ms-2`}
+								>
+									{showOlder
+										? // translators: Folds the older saved changes back in the AI Agent's history of changes.
+											__('Hide older', 'extendify-local')
+										: // translators: Lists the older saved changes in the AI Agent's history of changes, kept folded under the last save.
+											__('Show older', 'extendify-local')}
+								</button>
+							</li>
 						);
-					};
-					return [
-						rowOf(
-							top,
-							tried.length && {
-								deck: {
-									tried: tried.length,
-									open: deckOpen,
-									onToggle: () => toggleDeck(top.id),
-								},
-							},
-						),
-						...(deckOpen
-							? tried.map((version) => rowOf(version, { nested: true }))
-							: []),
-					];
+					}
+					return (
+						<li
+							key={item.version?.id ?? 'saved'}
+							data-nested={item.nested || undefined}
+						>
+							{items[at - 1]?.live && liveLine(endsAt(at - 1))}
+							{row(item, endsAt(at))}
+						</li>
+					);
 				})}
-				{/* Before anything was saved, the site visitors see is the one before the first change. */}
-				{savedId === 0 && (
-					<Row
-						icon={published}
-						current={savedIsCurrent}
-						viewing={previewing === savedId}
-						label={
-							// translators: The bottom of the AI Agent's list of unsaved changes: the site as it was last saved, live for visitors.
-							__('Last saved', 'extendify-local')
-						}
-						meta={
-							// translators: Explains the Last saved row in the AI Agent's list of unsaved changes.
-							__('What visitors see now', 'extendify-local')
-						}
-						tags={tagsOf({ current: savedIsCurrent, versionId: savedId })}
-						actions={actions(savedId, savedIsCurrent)}
-					/>
-				)}
 			</ol>
 			{problem && (
 				<p
@@ -458,6 +465,6 @@ export const ChangesSheet = ({ changes, onClose }) => {
 					{problem}
 				</p>
 			)}
-		</Sheet>
+		</Docked>
 	);
 };

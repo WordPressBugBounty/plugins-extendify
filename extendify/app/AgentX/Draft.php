@@ -128,6 +128,18 @@ class Draft
         return $draft;
     }
 
+    // WordPress calls a menu link a Custom Link, so an added one is named by its words.
+    private static function linkLabelOf($op, $block)
+    {
+        $menuLink = in_array($block['blockName'] ?? '', ['core/navigation-link', 'core/navigation-submenu'], true);
+        if (!$menuLink || $op::REPORT !== 'add') {
+            return [];
+        }
+
+        $label = trim(\wp_strip_all_tags((string) ($block['attrs']['label'] ?? '')));
+        return $label === '' ? [] : ['label' => $label];
+    }
+
     public static function content($source)
     {
         return self::get()['sources'][$source]['content'] ?? null;
@@ -599,6 +611,7 @@ class Draft
                 'title' => self::title($source),
                 // Typed by the user in the page itself, so the list of changes doesn't credit the agent.
             ] + (empty($change['direct']) ? [] : ['direct' => true])
+                + self::linkLabelOf($op, $made)
                 + self::settingsOf($change)
                 + self::wordsOf($op, $block, $now)]);
             // Read by the chat's map preview.
@@ -622,7 +635,8 @@ class Draft
     // A post's title lives on the post, not in the page that lists it, so it is drafted on its own.
     private static function renamePost(array $change)
     {
-        $post = \url_to_postid((string) ($change['url'] ?? ''));
+        // url_to_postid finds no post behind the posts page's address, nor a draft's.
+        $post = PageStatus::find((string) ($change['url'] ?? ''));
         $title = trim(\sanitize_text_field((string) ($change['title'] ?? '')));
         if (!$post || $title === '') {
             return new \WP_Error('not_found', 'No post has this link.', ['status' => 404]);
@@ -2428,6 +2442,7 @@ class Draft
         $draft['vibe'] = '';
         $draft['animation'] = '';
         $draft['palette'] = '';
+        $draft['settings'] = '';
         $draft['stylesBase'] = null;
         return self::pruneSnapshots($draft);
     }

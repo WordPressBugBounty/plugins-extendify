@@ -1,4 +1,4 @@
-import { Sheet } from '@agentx/chat/Sheet';
+import { Docked } from '@agentx/chat/Docked';
 import { allSuggestions } from '@agentx/chat/suggestions';
 import { asks } from '@agentx/lib/abilities';
 import { usePluginsStore } from '@agentx/state/plugins';
@@ -149,7 +149,7 @@ export const CommandsSheet = ({
 	};
 
 	return (
-		<Sheet
+		<Docked
 			sheet={sheet}
 			title={
 				// translators: Heading of the AI Agent's list of requests it can carry out, opened by typing / in the chat box.
@@ -246,6 +246,6 @@ export const CommandsSheet = ({
 					</div>
 				))}
 			</div>
-		</Sheet>
+		</Docked>
 	);
 };

@@ -13,25 +13,25 @@ import {
 } from '@agentx/lib/design';
 import { draftUrl, picksOf } from '@agentx/lib/draft';
 import { useSitePage } from '@agentx/lib/hooks';
+import { track } from '@agentx/lib/track';
 import { useDraftStore } from '@agentx/state/draft';
 import { useRunStore } from '@agentx/state/run';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-const ORIGINAL = lookLayers({ layout: '', variation: '', vibe: '' });
-
 const nameOf = (at) =>
-	at
-		? sprintf(
-				// translators: %d is a look's place in the AI Agent's Site Guide row of whole site looks to try, each a design, colors and fonts, counting the site's own as 1. Read out by screen readers for its thumbnail.
-				__('Look %d', 'extendify-local'),
-				at + 1,
-			)
-		: // translators: Read out by screen readers for the thumbnail of the site's own look, first in the AI Agent's Site Guide row of looks.
-			__('Your current look', 'extendify-local');
+	sprintf(
+		// translators: %d is a look's place in the AI Agent's Site Guide row of whole site looks to try, each a design, colors and fonts. Read out by screen readers for its thumbnail.
+		__('Look %d', 'extendify-local'),
+		at + 1,
+	);
 
 // Two across, with the second row half showing so it's plain the grid scrolls.
 const COLUMNS = 2;
+const wholeRows = (tiles) =>
+	tiles.length > COLUMNS
+		? tiles.slice(0, tiles.length - (tiles.length % COLUMNS))
+		: tiles;
 const Grid = ({ children }) => (
 	<div className="@container">
 		<div
@@ -131,15 +131,17 @@ export const LookStep = () => {
 	};
 	useEffect(load, []);
 
-	const looks = list && [
-		{ id: '', layers: ORIGINAL },
-		...list.options.map(({ id, picks }) => ({ id, layers: lookLayers(picks) })),
-	];
+	const looks =
+		list &&
+		wholeRows(
+			list.options.map(({ id, picks }) => ({ id, layers: lookLayers(picks) })),
+		);
 
 	const pick = async (look, href, preview) => {
 		setProblem(false);
 		try {
 			await pickLook(href, look.layers, { preview });
+			track('guide-pick', { guide: 'site', step: 'look', pick: look.id });
 		} catch {
 			setProblem(true);
 		}

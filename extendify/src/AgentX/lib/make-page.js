@@ -1,3 +1,4 @@
+import { refreshScreens } from '@agentx/state/screens';
 import { AI_HOST } from '@constants';
 import { addIdAttributeToBlock } from '@launch/lib/blocks';
 import {
@@ -128,5 +129,6 @@ export const makePage = async ({ title, description }, step = () => {}) => {
 	});
 	// The importer swaps the patterns' stock image addresses for copies in the media library.
 	updateOption('extendify_check_for_image_imports', true).catch(() => {});
+	await refreshScreens();
 	return page;
 };

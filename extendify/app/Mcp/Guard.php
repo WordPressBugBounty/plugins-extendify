@@ -141,7 +141,7 @@ class Guard
      */
     public static function refuseOption($value, $option, $oldValue)
     {
-        if (self::exempt($option) || self::$lifted) {
+        if (self::exempt($option) || self::$lifted || self::recordsCheckout($option, $value, $oldValue)) {
             return $value;
         }
 
@@ -302,6 +302,26 @@ class Guard
 
         // A term write rebuilds this cache, and a term cache escalates nothing.
         return substr($option, -9) === '_children' && \is_taxonomy_hierarchical(substr($option, 0, -9));
+    }
+
+    /**
+     * Masteriyo creates its Checkout page as a paid course is published. The rest of
+     * its settings stay refused: they open student and instructor sign-up.
+     *
+     * @param string $option   - The option being written.
+     * @param mixed  $value    - The value being written.
+     * @param mixed  $oldValue - The value it holds now.
+     * @return boolean - Whether the write changes only the Checkout page id.
+     */
+    private static function recordsCheckout($option, $value, $oldValue)
+    {
+        if ($option !== 'masteriyo_settings' || !is_array($oldValue) || !is_array($value['general']['pages'] ?? null)) {
+            return false;
+        }
+
+        $value['general']['pages']['checkout_page_id'] = $oldValue['general']['pages']['checkout_page_id'] ?? null;
+
+        return $value === $oldValue;
     }
 
     /**

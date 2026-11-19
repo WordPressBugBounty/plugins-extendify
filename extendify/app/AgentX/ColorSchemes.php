@@ -39,8 +39,14 @@ class ColorSchemes
      */
     public static function all()
     {
+        $full = self::full();
         $all = [];
-        foreach (self::full() as $id => $scheme) {
+        foreach ($full as $id => $scheme) {
+            // The theme ships some served palettes too, a shade apart, so each would show twice.
+            if (strpos($id, 'palette:') === 0 && isset($full['theme:' . substr($id, 8)])) {
+                continue;
+            }
+
             $all[] = ['id' => $id, 'title' => $scheme['title'], 'colors' => self::colorsOf($scheme)]
                 + self::paintOf($scheme);
         }

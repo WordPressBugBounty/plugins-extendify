@@ -1,5 +1,6 @@
 import { sampleImages } from '@agentx/demo/sample-images';
 import { BLOCK } from '@agentx/lib/block-box';
+import { setCourseImage } from '@agentx/lib/courses';
 import { editBlocks } from '@agentx/lib/edit-blocks';
 import { refreshCredits, useGeneration } from '@agentx/lib/generation';
 import { countPick, stockImages } from '@agentx/lib/image-sources';
@@ -244,7 +245,11 @@ const Overlay = ({ swatches, color, dim, onColor, onClear, onDim }) => (
 	</div>
 );
 
-const show = (picture, url) => {
+const show = (picture, url, paint) => {
+	if (paint) {
+		picture.style.setProperty(paint, `url(${JSON.stringify(url)})`);
+		return;
+	}
 	// A fixed cover paints its picture as a background.
 	if (!picture.matches('img')) {
 		picture.style.backgroundImage = `url(${JSON.stringify(url)})`;
@@ -549,9 +554,9 @@ export const ImageBar = ({
 	onFailed,
 	failed = null,
 }) => {
-	const { block, picture, logo, product, post } = target;
-	// A logo's, product photo's or featured image's alt text is the media library's, not the page's.
-	const ownAlt = !logo && !product && !post;
+	const { block, picture, logo, product, course, post } = target;
+	// A logo's, product or course photo's, or featured image's alt text is the media library's.
+	const ownAlt = !logo && !product && !course && !post;
 	const [shapes] = useState(() => shapedOf(target).map(drawnShape));
 	const shaped = shapes.length > 0;
 	const layer =
@@ -600,7 +605,7 @@ export const ImageBar = ({
 	const pick = (image) => {
 		setPicked(image);
 		setAlt(image.name ?? '');
-		show(picture, image.url);
+		show(picture, image.url, target.paint);
 	};
 	// Here, not in its tab, so switching tabs never throws away a paid image.
 	const generation = useGeneration({ samples: [], onMade: pick });
@@ -686,6 +691,7 @@ export const ImageBar = ({
 	const keep = async (image) => {
 		if (logo) return saveImage('logo', image);
 		if (product) return setProductImage(product, image);
+		if (course) return setCourseImage(course, image);
 		const restyle = {
 			op: 'set-style',
 			block: target.id,

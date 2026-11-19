@@ -65,7 +65,10 @@ const TEXT_ACTION_BASE =
 
 export const TEXT_ACTION = `${TEXT_ACTION_BASE} text-agentx-ink aria-disabled:text-agentx-muted`;
 
-export const HISTORY_ACTION = `${TEXT_ACTION_BASE} text-agentx-history-row-ink aria-disabled:text-agentx-sheet-muted`;
+export const HISTORY_ACTION = `${TEXT_ACTION_BASE} text-agentx-docked-ink aria-disabled:text-agentx-docked-muted`;
+
+export const HISTORY_FOLD =
+	'agentx-focus relative shrink-0 rounded-agentx-control border-0 bg-transparent p-0 text-agentx-caption whitespace-nowrap text-agentx-docked-muted transition-colors after:absolute after:-inset-1.5 after:content-[""] hover:text-agentx-docked-ink';
 
 const BUTTON = `agentx-focus inline-flex shrink-0 items-center justify-center gap-1 rounded-agentx-control font-agentx-button whitespace-nowrap ${PRESS} aria-disabled:opacity-[var(--agentx-disabled-opacity,50%)] disabled:opacity-[var(--agentx-disabled-opacity,50%)]`;
 

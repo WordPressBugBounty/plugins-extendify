@@ -676,6 +676,44 @@ const CHANGES_DECK = [
 	},
 ];
 
+const DAY = 86400;
+
+// Three saves back over a month, so the older two fold under Show older.
+const CHANGES_OLDER = [
+	{
+		id: 1,
+		at: now - 34 * DAY,
+		kind: 'look',
+		changed: [],
+		saved: true,
+	},
+	{
+		id: 2,
+		at: now - 8 * DAY,
+		kind: 'fonts',
+		name: 'Gotu & Manrope',
+		changed: [],
+		saved: true,
+	},
+	{
+		id: 3,
+		at: now - 2 * DAY,
+		kind: 'block',
+		changed: [
+			{ block: 'post:2:0', type: 'core/heading', op: 'text', title: 'Home' },
+		],
+		saved: true,
+	},
+	{ id: 4, at: now - 600, kind: 'colors', name: 'Marzipan', changed: [] },
+	{
+		id: 5,
+		at: now - 120,
+		kind: 'animation',
+		animation: 'fade-up:slow',
+		changed: [],
+	},
+];
+
 const PLAN_TITLE = 'Redo the menu section';
 
 const PLAN = [
@@ -1191,7 +1229,7 @@ const runInProgress = () => ({
 		},
 	],
 	status: 'streaming',
-	statusText: 'Thinking',
+	statusText: 'Working on your request',
 	plan: {
 		toolCallId: 'demo-run-plan',
 		title: PLAN_TITLE,
@@ -1274,21 +1312,29 @@ const STORE_NUDGE = {
 
 const multipleChoice = () => [
 	asked('change the title'),
-	answered('', {
-		question: 'Which title do you mean?',
-		options: [
+	{
+		id: 'demo-clarify',
+		role: 'assistant',
+		metadata: {
+			workflow: 'workflow-clarification',
+			since: 'demo-asked',
+			clarify: [
+				{ label: 'Change the site title', workflow: 'site-title' },
+				{ label: "Change this page's title", workflow: 'block-edit' },
+			],
+		},
+		parts: [
 			{
-				label: 'Change the site title',
-				action: 'start-workflow',
-				workflow: 'site-title',
-			},
-			{
-				label: "Change this page's title",
-				action: 'start-workflow',
-				workflow: 'block-edit',
+				type: 'tool-ask-question',
+				toolCallId: 'demo-clarify-question',
+				state: 'input-available',
+				input: {
+					question: 'Which title do you mean?',
+					options: ['Change the site title', "Change this page's title"],
+				},
 			},
 		],
-	}),
+	},
 ];
 
 const formToFill = () => [
@@ -1679,7 +1725,7 @@ export const STATES = {
 	},
 	between: {
 		label: 'Steps between tools',
-		...working(workingSteps({ between: true }), 'Thinking'),
+		...working(workingSteps({ between: true }), 'Opening the page'),
 	},
 	queued: {
 		label: 'A queued message',
@@ -2157,7 +2203,7 @@ export const STATES = {
 		confirm: true,
 	},
 	changesSheet: {
-		label: 'List of unsaved changes',
+		label: 'History',
 		messages: [asked('change my site colors'), designing('colors')],
 		count: 3,
 		changes: {
@@ -2165,13 +2211,31 @@ export const STATES = {
 			current: 4,
 		},
 	},
+	changesPreviewing: {
+		label: 'History, previewing a change',
+		messages: [asked('change my site colors'), designing('colors')],
+		count: 3,
+		changes: { versions: CHANGES, current: 4, previewing: 2 },
+	},
+	changesEdits: {
+		label: "History, a page edit's edits open",
+		messages: [asked('change my site colors'), designing('colors')],
+		count: 3,
+		changes: { versions: CHANGES, current: 4, edits: [3] },
+	},
+	changesOlder: {
+		label: 'History, older saves open',
+		messages: [asked('change my site colors'), designing('colors')],
+		count: 2,
+		changes: { versions: CHANGES_OLDER, current: 5, older: true },
+	},
 	changesDeck: {
-		label: 'Unsaved changes, stacked',
+		label: 'History, tries folded',
 		messages: [asked('make this button dark'), designing('colors')],
 		changes: { versions: CHANGES_DECK, current: 9 },
 	},
 	changesDeckOpen: {
-		label: 'Unsaved changes, a stack opened',
+		label: 'History, tries opened',
 		messages: [asked('make this button dark'), designing('colors')],
 		changes: { versions: CHANGES_DECK, current: 9, opened: [8] },
 	},
@@ -2937,7 +3001,7 @@ export const STATES = {
 		label: 'A form kept open during a reply',
 		messages: typedPastForm,
 		status: 'submitted',
-		statusText: 'Thinking',
+		statusText: 'Reading your message',
 		forms: [{ ...MUG_FORM, edits: { regular_price: '14' } }],
 	},
 	formMinimized: {
@@ -3386,7 +3450,7 @@ export const STATES = {
 		rating: { ...FEEDBACK, rated: true },
 	},
 	feedbackSheet: {
-		label: 'Feedback sheet',
+		label: 'Feedback card, writing a comment',
 		messages: timezoneDone(),
 		nudges: { placeholder: SITE_TITLE },
 		rating: { ...FEEDBACK, rated: true },
@@ -3608,6 +3672,9 @@ const GROUPS = [
 			'unsaved',
 			'discarding',
 			'changesSheet',
+			'changesPreviewing',
+			'changesEdits',
+			'changesOlder',
 			'changesDeck',
 			'changesDeckOpen',
 			'stuck',

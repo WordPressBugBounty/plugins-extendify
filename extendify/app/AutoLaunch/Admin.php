@@ -200,6 +200,7 @@ class Admin
             'products' => 'string|boolean',
             'appointments' => 'boolean',
             'events' => 'boolean',
+            'courses' => 'boolean',
             'donations' => 'boolean',
             'multilingual' => 'string|boolean',
             'contact' => 'boolean',

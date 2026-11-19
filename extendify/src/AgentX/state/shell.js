@@ -104,6 +104,8 @@ export const useShellStore = create((set) => ({
 	siteLoading: false,
 	canvasBar: false,
 	changesOpen: false,
+	// A form's image picker, which docks on the chat box like the list of changes.
+	formSheet: false,
 	// The button that opened the list of changes, which takes focus back when it closes.
 	changesFrom: null,
 	setChangesOpen: (changesOpen) => set({ changesOpen }),
@@ -117,11 +119,6 @@ export const useShellStore = create((set) => ({
 	setSiteView: (siteView) => set({ siteView }),
 	// Set by the shell from the window's width, for parts that leave features out on a phone.
 	phone: false,
-	// Kept here, since switching templates remounts the toolbar.
-	devToolView: null,
-	// Closing the demo puts the live chat back.
-	setDevToolView: (devToolView) =>
-		set({ devToolView, ...(devToolView !== 'demo' && { chatDemo: null }) }),
 	// Null means the default width for the window.
 	chatScale: savedScale(),
 	setChatScale: (chatScale) => {

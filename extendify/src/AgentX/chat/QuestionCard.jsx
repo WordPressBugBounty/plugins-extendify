@@ -106,8 +106,11 @@ export const QuestionCard = ({
 						value={own}
 						onChange={(event) => setOwn(event.target.value)}
 						placeholder={
-							// translators: Placeholder in the field under the options on the AI Agent's question card, where the user can write their own answer.
-							__('Or type your own', 'extendify-local')
+							options.length
+								? // translators: Placeholder in the field under the options on the AI Agent's question card, where the user can write their own answer.
+									__('Or type your own', 'extendify-local')
+								: // translators: Placeholder in the only field on the AI Agent's question card when it offers no options, like when it asks for an address or a phone number.
+									__('Type your answer', 'extendify-local')
 						}
 						aria-label={
 							// translators: Screen reader name for the field on the AI Agent's question card where the user writes their own answer.

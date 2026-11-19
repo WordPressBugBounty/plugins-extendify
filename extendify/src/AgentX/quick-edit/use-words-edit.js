@@ -136,7 +136,11 @@ export const useWordsEdit = (target, { onDone, onFailed, failed = null }) => {
 			for (const mark of words.querySelectorAll(target.marks)) mark.remove();
 		}
 		// The page shows an excerpt cut short, so editing starts from all of it.
-		if (target.full !== undefined) words.textContent = target.full;
+		if (target.full !== undefined) {
+			words[target.rich ? 'innerHTML' : 'textContent'] = target.full;
+			// A card's clamp would hide the rest of it while editing.
+			words.style.setProperty('-webkit-line-clamp', 'none');
+		}
 		start.current = words.innerHTML;
 		// The page's own focus outline would draw a second ring inside Quick Edit's.
 		words.style.outline = 'none';

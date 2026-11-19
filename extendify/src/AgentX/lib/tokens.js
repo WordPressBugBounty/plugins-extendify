@@ -62,7 +62,7 @@ export const TOKEN_GROUPS = [
 	{
 		label: 'Chat',
 		about:
-			'The chat box, your own messages in the chat, a message queued while the agent works, the outline of the plan of steps above the chat box (and of the same list in the reply once the plan ends), the tiles and buttons of the logo and icon picker, the outlined Keep it and Update buttons and the ringed icon on a refresh card, and the outlined Continue on the next task card. The accent fills the send button, rings the box when you Tab into it, rings a picker tile under the pointer, and fills the first button of a card or a choice, Save, and the Current tag in the list of unsaved changes.',
+			'The chat box, your own messages in the chat, a message queued while the agent works, the outline of the plan of steps above the chat box (and of the same list in the reply once the plan ends), the tiles and buttons of the logo and icon picker, the outlined Keep it and Update buttons and the ringed icon on a refresh card, and the outlined Continue on the next task card. The accent fills the send button, rings the box when you Tab into it, rings a picker tile under the pointer, and fills the first button of a card or a choice, Save, and the Current dot in History.',
 		tokens: [
 			'--color-agentx-field',
 			'--color-agentx-field-border',
@@ -116,10 +116,10 @@ export const TOKEN_GROUPS = [
 		],
 	},
 	{
-		label: 'Sheets',
+		label: 'Docked panels',
 		about:
-			"The sheets that slide up over the conversation: one for picking a logo or icon (from the media library, stock photos or generated images), one listing the things you can ask for, opened by typing / in the chat box or by asking, the list of unsaved changes, and the one for writing a comment after rating the agent. The image sheet's tabs, a picked image's ring and Use image take the chat's accent. The list of things to ask for has a filter field in the chat's field colors, and the request Enter would pick shows in the hover color. Demo > Chat shows each tab, and the list filtered and with nothing matching.",
-		tokens: ['--color-agentx-sheet', '--agentx-sheet-shadow'],
+			"History, the list of things you can ask for (opened by typing / in the chat box or by asking) and the logo, icon and image picker (media library, stock photos or generated images) slide up out of the chat box and sit on it at its width, the box's top corners square while one is open, and the messages and cards behind fade. The picker's tabs, a picked image's ring and Use image take the chat's accent; the list has a filter field in the chat's field colors, and the request Enter would pick shows in the hover color. In History, one line per change on a thin rail: the current change has a dot in the chat's accent and says Current, the one previewed a dot in the panel's ink and a tint of the accent. A line over the last save says how long ago it went live; older saves fold under Show older. The pointer or keyboard on a change shows its time with Preview and Restore; on touch they always show. Demo > Chat shows History plain, previewing, with edits open and with older saves open.",
+		tokens: ['--color-agentx-docked', '--agentx-docked-dim-opacity'],
 	},
 	{
 		label: 'Design cards',

@@ -330,6 +330,7 @@ class AdminPageRouter
             'products',
             'appointments',
             'events',
+            'courses',
             'donations',
             'multilingual',
             'contact',

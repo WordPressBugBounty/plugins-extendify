@@ -45,6 +45,10 @@ export const urlParamsShape = z.object({
 		.boolean()
 		.optional()
 		.catch(() => false),
+	courses: z
+		.boolean()
+		.optional()
+		.catch(() => false),
 	donations: z
 		.boolean()
 		.optional()
@@ -83,6 +87,13 @@ export const urlParamsShape = z.object({
 		.catch(() => false),
 });
 
+export const storedUrlParamsShape = urlParamsShape
+	.omit({ 'landing-page': true, 'cta-link': true })
+	.extend({
+		landingPage: z.boolean().optional().catch(undefined),
+		landingPageCTALink: urlParamsShape.shape['cta-link'],
+	});
+
 export const urlParams = urlParamsShape.parse(
 	safeParseJson(window.extLaunchData?.urlParams) || {},
 );
@@ -107,7 +118,10 @@ export const overrideWithUrlParams = (urlParams) => {
 		landingPageCTALink,
 	};
 
-	return Object.fromEntries(
-		Object.entries(mapped).filter(([, v]) => v !== undefined && v !== ''),
-	);
+	return withoutEmptyValues(mapped);
 };
+
+export const withoutEmptyValues = (params) =>
+	Object.fromEntries(
+		Object.entries(params).filter(([, v]) => v !== undefined && v !== ''),
+	);

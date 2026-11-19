@@ -4,8 +4,8 @@ import { nextLabel, STEPS } from '@agentx/guide/steps';
 import { markDone, offered } from '@agentx/lib/guide';
 import { HeldPicks, holdPicks } from '@agentx/lib/held-picks';
 import { submitOnModEnter } from '@agentx/lib/keyboard';
+import { track } from '@agentx/lib/track';
 import { Spinner } from '@agentx/spinner/Spinner';
-import { useDraftStore } from '@agentx/state/draft';
 import { useGuideStore } from '@agentx/state/guide';
 import { useShellStore } from '@agentx/state/shell';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
@@ -127,10 +127,6 @@ const Body = ({ step, chat, takesFocus, onDone }) => {
 			gone = true;
 		};
 	}, []);
-	// Saving the draft saves every change in it, not only this step's.
-	const [othersUnsaved] = useState(
-		() => step.draft && useDraftStore.getState().unsaved,
-	);
 	const { Tool } = step;
 	const stages = step.stages?.() ?? [];
 	const [stage, setStage] = useState(stages[0]);
@@ -214,17 +210,6 @@ const Body = ({ step, chat, takesFocus, onDone }) => {
 						onAction={hold}
 					/>
 				</HeldPicks.Provider>
-			)}
-			{othersUnsaved && (
-				<p className={`m-0 ${GUIDE_CAPTION}`}>
-					{
-						// translators: Shown on a design step of the AI Agent's Site Guide when the user has other unsaved changes, which its Save button also puts live.
-						__(
-							'Saving also puts your other unsaved changes live.',
-							'extendify-local',
-						)
-					}
-				</p>
 			)}
 			{problem && (
 				<p role="alert" className="m-0 text-agentx-caption text-agentx-alert">
@@ -413,6 +398,48 @@ export const Step = ({
 	);
 };
 
+// Every guide sends the same events with its name, so one funnel reads them all.
+export const useGuideEvents = (guide, { shown, isDone, openId, hidden }) => {
+	const counted = useRef(new Set());
+	useEffect(() => {
+		if (hidden) return;
+		track('guide-shown', {
+			guide,
+			done: String(shown.filter(isDone).length),
+			total: String(shown.length),
+		});
+	}, []);
+	// A step jumped past, closed first or left at the end is a skip too, counted once per load.
+	const skip = (steps) => {
+		for (const { id } of steps) {
+			if (isDone({ id }) || counted.current.has(id)) continue;
+			counted.current.add(id);
+			track('guide-step-skipped', { guide, step: id });
+		}
+	};
+	return {
+		opened: (step) => {
+			if (hidden || step.id === openId) return;
+			track('guide-step-opened', {
+				guide,
+				step: step.id,
+				left: openId ?? '',
+				skipped: String(Boolean(openId) && !isDone({ id: openId })),
+			});
+			skip(
+				shown.slice(
+					0,
+					shown.findIndex(({ id }) => id === step.id),
+				),
+			);
+		},
+		// The step whose button finishes the guide is done, not skipped.
+		finished: (last) => {
+			if (!hidden) skip(shown.filter(({ id }) => id !== last.id));
+		},
+	};
+};
+
 export const Guide = ({ chat }) => {
 	const id = useId();
 	const { steps: saved, step: chosen } = useGuideStore();
@@ -426,6 +453,12 @@ export const Guide = ({ chat }) => {
 	const holds = Boolean(shown.find((step) => step.id === openId)?.draft);
 	// One hold across the look and design steps: a save between them outdates the pages the next one loaded.
 	useEffect(() => (holds ? holdPicks() : undefined), [holds]);
+	const events = useGuideEvents('site', {
+		shown,
+		isDone,
+		openId,
+		hidden: Boolean(demoSteps),
+	});
 	const title = decodeEntities(window.extSharedData?.siteTitle ?? '');
 	const next = (at) =>
 		useGuideStore.setState({
@@ -482,12 +515,14 @@ export const Guide = ({ chat }) => {
 						chat={chat}
 						// The one a load opens may shrink its tiles to fit; one opened later only scrolls.
 						scrolls={chosen !== undefined}
-						onToggle={() =>
+						onToggle={() => {
+							events.opened(step);
 							useGuideStore.setState({
 								step: step.id === openId ? null : step.id,
-							})
-						}
+							});
+						}}
 						onDone={() => {
+							if (at === shown.length - 1) events.finished(step);
 							markDone(step.id, { finishes: at === shown.length - 1 });
 							next(at);
 						}}

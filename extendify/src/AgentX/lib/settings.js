@@ -9,6 +9,7 @@ const OWN_SETTING = {
 	'update-site-visibility': 'visibility',
 	'update-search-indexing': 'indexing',
 	'update-canvas': 'canvas',
+	'confirm-language': 'language',
 };
 
 export const SETTING_TOOLS = [

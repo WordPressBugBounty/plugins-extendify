@@ -12,6 +12,7 @@ use Extendify\Shared\Services\PluginDependencies\Forms\WPForms;
 use Extendify\Shared\Services\PluginDependencies\Forms\ContactForm7;
 use Extendify\Shared\Services\PluginDependencies\WooCommerce;
 use Extendify\Shared\Services\PluginDependencies\SimplyBook;
+use Extendify\Shared\Services\PluginDependencies\Masteriyo;
 
 /**
  * The controller for interacting with the pattern deps.
@@ -25,6 +26,7 @@ class PatternPlaceholderController
         'wpforms-lite' => WPForms::class,
         'woocommerce' => WooCommerce::class,
         'simplybook' => SimplyBook::class,
+        'learning-management-system' => Masteriyo::class,
     ];
 
     /**

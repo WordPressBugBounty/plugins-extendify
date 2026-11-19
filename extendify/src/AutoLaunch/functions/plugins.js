@@ -16,6 +16,14 @@ export const getActivePlugins = () =>
 export const alreadyActive = (activePlugins, pluginSlug) =>
 	activePlugins?.filter((p) => p.includes(pluginSlug))?.length;
 
+export const withStoreFromPlugins = (siteProfile, sitePlugins) => {
+	if (siteProfile.products !== false) return siteProfile;
+	const hasStore = sitePlugins?.some(
+		({ wordpressSlug }) => wordpressSlug === 'woocommerce',
+	);
+	return hasStore ? { ...siteProfile, products: 'shopping-cart' } : siteProfile;
+};
+
 // WP unpacks every install through one shared dir; two at once corrupt both.
 let installQueue = Promise.resolve();
 

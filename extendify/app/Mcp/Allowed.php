@@ -21,8 +21,9 @@ use Extendify\PartnerData;
  * At some, a list names what is reachable, spelled as the tool or ability is
  * named. mcpReadList holds our read tools by name (list_posts) and ability
  * namespaces as ability:<namespace>, which admits every ability there that
- * annotates itself readonly. mcpWriteList holds our write tools by name and
- * abilities one at a time as <namespace>/<ability>. A write ability also needs
+ * annotates itself readonly, or failing that readOnlyHint. mcpWriteList holds
+ * our write tools by name and abilities one at a time as
+ * <namespace>/<ability>. A write ability also needs
  * its namespace on the read list: readonly is the plugin's own claim, so
  * nothing a plugin registers reaches a connection until the read list names it.
  *
@@ -93,7 +94,8 @@ class Allowed
             return null;
         }
 
-        if (!empty($annotations['readonly'])) {
+        // Some plugins make the claim only in MCP's own spelling.
+        if (!empty($annotations['readonly'] ?? $annotations['readOnlyHint'] ?? false)) {
             return Grants::READ;
         }
 

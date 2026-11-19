@@ -22,7 +22,6 @@ import {
 	chevronUp,
 	close,
 	closeSmall,
-	code,
 	dashboard,
 	drawerLeft,
 	external,
@@ -143,9 +142,6 @@ export const ChatToggle = () => {
 		</Tooltip>
 	);
 };
-
-// Internal and English only, like the dev tool they open.
-const DEV_TOOL_VIEWS = [{ view: 'demo', label: 'Demo', icon: code }];
 
 const editorUrl = () => {
 	const post = postShown(document.getElementById('extendify-agentx-site'));
@@ -285,7 +281,7 @@ export const NotificationBell = () => {
 						title: details.label,
 						message,
 						go: () => {
-							markCalled(nudge);
+							markCalled(nudge, 'bell');
 							submit(message, { workflow: details.workflow });
 						},
 					};
@@ -307,7 +303,7 @@ export const NotificationBell = () => {
 									steps.length,
 								),
 								message: shop,
-								go: () => startStoreGuide(shop),
+								go: () => startStoreGuide(shop, { from: 'bell' }),
 							},
 						]
 					: []),
@@ -345,6 +341,14 @@ export const NotificationBell = () => {
 			shut();
 		}
 	}, [demoBell]);
+
+	// Each task counted as listed, so its clicks have a rate.
+	useEffect(() => {
+		if (!open || fromDemo.current) return;
+		for (const { id: notification } of listed) {
+			track('notification-shown', { notification });
+		}
+	}, [open]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -389,7 +393,14 @@ export const NotificationBell = () => {
 						if (!open) {
 							fromDemo.current = false;
 							setPlace(placeUnder(button.current));
-							track('bell-opened');
+							track('bell-opened', { unread: String(unread) });
+							if (!demoBell) {
+								for (const { id: nudge } of outstandingNudges()) {
+									if (!isCleared(nudge)) {
+										track('nudge-shown', { nudge, slot: 'bell' });
+									}
+								}
+							}
 						}
 						setOpen(!open);
 					}}
@@ -573,9 +584,8 @@ export const NotificationBell = () => {
 	);
 };
 
-const MoreMenu = ({ devTool }) => {
+const MoreMenu = () => {
 	const id = useId();
-	const devToolView = useShellStore((state) => state.devToolView);
 	const [open, setOpen] = useState(false);
 	const [place, setPlace] = useState({});
 	const [editor, setEditor] = useState('');
@@ -719,44 +729,6 @@ const MoreMenu = ({ devTool }) => {
 							}
 						</span>
 					</button>
-					{devTool && (
-						// biome-ignore lint/a11y/useSemanticElements: a menu holds only menu items and groups of them, so no fieldset.
-						<div
-							role="group"
-							aria-labelledby={`${id}-dev`}
-							className="flex flex-col"
-						>
-							<hr className="my-1 h-px w-full border-0 bg-agentx-menu-divider" />
-							<p
-								id={`${id}-dev`}
-								className="m-0 px-3 pt-1 pb-0.5 text-agentx-caption font-agentx-button text-agentx-menu-muted"
-							>
-								Dev
-							</p>
-							{DEV_TOOL_VIEWS.map(({ view, label, icon }) => (
-								<button
-									key={view}
-									type="button"
-									role="menuitemcheckbox"
-									aria-checked={devToolView === view}
-									onClick={() => {
-										shut({ refocus: true });
-										useShellStore
-											.getState()
-											.setDevToolView(devToolView === view ? null : view);
-									}}
-									className={`${ITEM} aria-checked:bg-agentx-menu-hover`}
-								>
-									<Icon
-										icon={icon}
-										size={20}
-										className="shrink-0 fill-agentx-menu-icon"
-									/>
-									<span>{label}</span>
-								</button>
-							))}
-						</div>
-					)}
 				</div>
 			)}
 		</div>
@@ -793,28 +765,9 @@ const EditorLink = () => {
 };
 
 // More's links laid out on the bar, with Close as an X.
-const SpreadActions = ({ devTool }) => {
-	const devToolView = useShellStore((state) => state.devToolView);
+const SpreadActions = () => {
 	return (
 		<div className="flex items-center gap-1">
-			{devTool &&
-				DEV_TOOL_VIEWS.map(({ view, label, icon }) => (
-					<Tooltip key={view} text={label}>
-						<button
-							type="button"
-							aria-label={label}
-							aria-pressed={devToolView === view}
-							onClick={() =>
-								useShellStore
-									.getState()
-									.setDevToolView(devToolView === view ? null : view)
-							}
-							className={`${TOGGLE} text-agentx-header-ink hover:bg-agentx-header-hover aria-pressed:bg-agentx-header-active`}
-						>
-							<Icon icon={icon} size={20} className="fill-current" />
-						</button>
-					</Tooltip>
-				))}
 			<EditorLink />
 			<a
 				href={adminUrl}
@@ -842,5 +795,5 @@ const SpreadActions = ({ devTool }) => {
 	);
 };
 
-export const Toolbar = ({ devTool, spread = false }) =>
-	spread ? <SpreadActions devTool={devTool} /> : <MoreMenu devTool={devTool} />;
+export const Toolbar = ({ spread = false }) =>
+	spread ? <SpreadActions /> : <MoreMenu />;

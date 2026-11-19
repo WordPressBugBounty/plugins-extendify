@@ -6,18 +6,24 @@ defined('ABSPATH') || die('No direct access.');
 
 use Extendify\Config;
 use Extendify\Shared\Services\SupportedPlugins;
+use Extendify\SiteSettings;
 
 class Admin
 {
     // Excluded here, not from SLUGS, because other features read that list too.
     // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound
-    const SKIPPED_PLUGINS = ['imagify'];
+    const SKIPPED_PLUGINS = [];
+
+    // Captured only on day one; later they report account and quota.
+    // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound
+    const FIRST_DAY_ONLY_PLUGINS = ['imagify'];
 
     private static $pluginsCache = null;
 
     public function __construct()
     {
-        \add_action('in_admin_header', [$this, 'captureAndSuppressNotices'], 1);
+        // After default priority: some plugins add notices during this hook.
+        \add_action('in_admin_header', [$this, 'captureAndSuppressNotices'], 50);
         \add_action('admin_init', [AdminPage::class, 'handleActions']);
         \add_action('admin_menu', [$this, 'addMenu']);
         \add_action('admin_enqueue_scripts', [$this, 'enqueueAssets']);
@@ -47,6 +53,15 @@ class Admin
         \add_action('admin_notices', function () use ($allCallbacks) {
             $stored = \get_option('extendify_captured_notifications') ?: [];
             $changed = false;
+            $isFirstDay = self::isSiteFirstDay();
+
+            if (!$isFirstDay) {
+                $kept = array_filter($stored, function ($notice) {
+                    return !self::isFirstDayOnlyNotice((array) $notice);
+                });
+                $changed = count($kept) !== count($stored);
+                $stored = $kept;
+            }
 
             foreach ($allCallbacks as $cb) {
                 $fn = $cb['function'];
@@ -83,6 +98,7 @@ class Admin
                     !$slug
                     || !in_array($slug, SupportedPlugins::SLUGS, true)
                     || in_array($slug, self::SKIPPED_PLUGINS, true)
+                    || (in_array($slug, self::FIRST_DAY_ONLY_PLUGINS, true) && !$isFirstDay)
                 ) {
                     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                     echo $html;
@@ -104,6 +120,7 @@ class Admin
                     'id' => $hash,
                     'content' => $html,
                     'source_name' => $sourceName,
+                    'source_slug' => $slug,
                     'notice_type' => self::detectNoticeType($html),
                     'first_seen' => current_time('mysql'),
                     'dismissed' => false,
@@ -119,6 +136,24 @@ class Admin
                 \update_option('extendify_captured_notifications', $stored, false);
             }
         });
+    }
+
+    private static function isSiteFirstDay(): bool
+    {
+        $createdAt = SiteSettings::getSiteCreatedAt();
+        $timestamp = $createdAt ? strtotime($createdAt . ' UTC') : false;
+
+        return $timestamp > 0 && time() - $timestamp < DAY_IN_SECONDS;
+    }
+
+    private static function isFirstDayOnlyNotice(array $notice): bool
+    {
+        if (isset($notice['source_slug'])) {
+            return in_array($notice['source_slug'], self::FIRST_DAY_ONLY_PLUGINS, true);
+        }
+
+        // Entries stored before source_slug existed.
+        return ($notice['source_name'] ?? '') === 'Imagify';
     }
 
     private static function getCallbackFile($fn)

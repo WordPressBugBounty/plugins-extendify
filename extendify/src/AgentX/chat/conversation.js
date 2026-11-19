@@ -15,7 +15,7 @@ import { abilityContext } from '@agentx/lib/ability-context';
 import { siteFrame } from '@agentx/lib/block-box';
 import { movedId } from '@agentx/lib/block-ids';
 import { onCardChange, onCardFold } from '@agentx/lib/card-changes';
-import { undoTo } from '@agentx/lib/draft-actions';
+import { takeUndid, undoTo } from '@agentx/lib/draft-actions';
 import { photosOnPage } from '@agentx/lib/library-photo';
 import { lookups } from '@agentx/lib/lookups';
 import { markActed } from '@agentx/lib/nudges';
@@ -32,9 +32,10 @@ import { presetsOf } from '@agentx/lib/presets';
 import { profileOf } from '@agentx/lib/profile';
 import { isRow, ownSentence } from '@agentx/lib/row-cards';
 import { coverWhile } from '@agentx/lib/switch-site';
-import { followChat } from '@agentx/lib/track';
+import { followChat, track } from '@agentx/lib/track';
 import { changesOf, lastChange, unsavedChanges } from '@agentx/lib/versions';
 import { useBusinessStore } from '@agentx/state/business';
+import { chooseOn } from '@agentx/state/choose-image';
 import { useDraftStore } from '@agentx/state/draft';
 import {
 	dropForm,
@@ -58,7 +59,6 @@ import {
 } from '@agentx/state/plan';
 import { usePluginsStore } from '@agentx/state/plugins';
 import { useQueueStore } from '@agentx/state/queue';
-import { flagRun } from '@agentx/state/report';
 import { useRunStore } from '@agentx/state/run';
 import { useScreensStore } from '@agentx/state/screens';
 import { useSelectionStore } from '@agentx/state/selection';
@@ -149,6 +149,7 @@ const CHANGES = [
 	'restore-page',
 	'install-plugin',
 	'choose-setting',
+	'confirm-language',
 	'edit-site-profile',
 	'media-upload',
 ];
@@ -405,12 +406,36 @@ const LOOKUPS = [
 	'read-style',
 ];
 
-const withoutLookups = (part) =>
-	isToolUIPart(part) &&
-	part.state === 'output-available' &&
-	LOOKUPS.includes(getToolName(part))
-		? { ...part, output: { omitted: true } }
-		: part;
+const MOST_FOUND = 30;
+const FOUND_WORDS = 80;
+
+// A read's markup and looks made a chat too big to send, so only its parts' words stay.
+const foundIn = (value) => {
+	if (!value || typeof value !== 'object') return [];
+	if (Array.isArray(value)) return value.flatMap(foundIn);
+	const { id, type } = value;
+	const words = String(value.words ?? value.text ?? value.heading ?? '');
+	const own =
+		typeof id === 'string' && typeof type === 'string'
+			? [{ id, type, ...(words && { words: words.slice(0, FOUND_WORDS) }) }]
+			: [];
+	return [...own, ...Object.values(value).flatMap(foundIn)];
+};
+
+const withoutLookups = (part) => {
+	if (
+		!isToolUIPart(part) ||
+		part.state !== 'output-available' ||
+		!LOOKUPS.includes(getToolName(part))
+	) {
+		return part;
+	}
+	// A section read lists the section again among its own blocks.
+	const found = foundIn(part.output)
+		.filter((each, at, all) => all.findIndex(({ id }) => id === each.id) === at)
+		.slice(0, MOST_FOUND);
+	return { ...part, output: found.length ? { found } : { omitted: true } };
+};
 
 // A nudge reaches the agent only on the message a click sends, in its metadata.
 const withoutNudges = (messages) =>
@@ -483,7 +508,12 @@ export const conversation = new Chat({
 			// A tool's result goes back mid-run, so only a new message starts the line over.
 			const asked = messages.findLast(({ role }) => role === 'user')?.id;
 			if (messages.at(-1)?.role === 'user') {
-				useStatusStore.getState().clear();
+				// A retry, a pick's resend or the wrap-up's hidden message carries on its turn.
+				if (sentWith.id === asked || messages.at(-1).metadata?.replan) {
+					useStatusStore.getState().clear();
+				} else {
+					useStatusStore.getState().reset();
+				}
 				stopped = false;
 				typing = false;
 				skipping = false;
@@ -522,7 +552,7 @@ export const conversation = new Chat({
 			const focus = body?.focus ?? run.focus ?? null;
 			lastBody = body;
 			const { abilities, plugins, summary } = usePluginsStore.getState();
-			const { screens } = useScreensStore.getState();
+			const { screens, drafts } = useScreensStore.getState();
 			const abilitiesKey = keyOf(abilities);
 			const held = abilitiesKey === heldKey;
 			heldKey = abilitiesKey;
@@ -579,6 +609,7 @@ export const conversation = new Chat({
 						adminUrl: window.extSharedData.adminUrl,
 					}),
 					...(screens.length && { screens }),
+					...(drafts.length && { drafts }),
 					plugins: {
 						installed: plugins.installed,
 						recommended: plugins.recommended,
@@ -599,7 +630,6 @@ export const conversation = new Chat({
 	sendAutomaticallyWhen: goesOn,
 	// Otherwise a reply that failed or was stopped before any text stays as an empty answer.
 	onFinish: ({ message, isError, isAbort }) => {
-		if (message.metadata?.flagged) flagRun(message.id);
 		if (!isError && !isAbort) return;
 		// The step stands as the reply, and the user never sees the wrap-up fail.
 		if (isError && wrappedUp.has(message.id)) {
@@ -1013,19 +1043,12 @@ export const sendReplan = (message, ask) => {
 	const part =
 		(added && partNow(sectionOf(added))) ??
 		partNow(started.selection ?? useSelectionStore.getState().focus?.id);
-	// Plan mode reads why; final means say it can't.
-	const { why, final } =
-		lastStepOf(message).find(({ type }) => type === 'data-replan')?.data ?? {};
 	useRunStore.setState({ working: true });
 	conversation.sendMessage(
 		{
 			text: ask,
-			metadata: {
-				replan:
-					why || final
-						? { ...(why && { why }), ...(final && { final }) }
-						: true,
-			},
+			// The backend reads why from the reply this answers.
+			metadata: { replan: true },
 		},
 		{
 			// Page editing can't do what another workflow left, like a post's body.
@@ -1058,6 +1081,7 @@ const TYPED_PAST = {
 	'open-page': { dismissed: true },
 	'confirm-delete': { canceled: true },
 	'confirm-page-status': { canceled: true },
+	'confirm-language': { canceled: true },
 };
 
 // A page question under the reply was answered when it showed, so typing past turns it down in its output.
@@ -1415,9 +1439,26 @@ const typedOver = (card, output) =>
 		? { ...output, typed: waiting }
 		: output;
 
+// A part picked while a card waits is what "this one" means, so the answer carries it.
+const attachedToAnswer = () => {
+	if (!useSelectionStore.getState().block) return null;
+	const { selection, picked } = takeAttached();
+	if (!selection) return null;
+	const asked = conversation.messages.findLast(
+		({ role }) => role === 'user',
+	)?.id;
+	sentWith = {
+		...(sentWith.id === asked ? sentWith : { id: asked }),
+		selection,
+		focus: null,
+	};
+	return { id: selection.id, ...picked };
+};
+
 export const answerCard = (card, save) => {
 	// Already skipped by a typed message, so a late answer must not save.
 	if (!pendingCall(card.toolCallId)) return Promise.resolve();
+	const part = attachedToAnswer();
 	useRunStore.setState({ answering: true });
 	answering = save()
 		.then(async (output) => {
@@ -1427,7 +1468,12 @@ export const answerCard = (card, save) => {
 				install(output.picked);
 			}
 			// Leaving regenerates this reply, and answering first would let it count as a finished turn.
-			if (!leaving) await answerWith(card, typedOver(card, output));
+			if (!leaving) {
+				await answerWith(card, {
+					...typedOver(card, output),
+					...(part && { part }),
+				});
+			}
 			if (getToolName(card) === 'leave-form') leaveOrStay(card, output);
 		})
 		.finally(() => {
@@ -1555,10 +1601,14 @@ export const showCard = (
 
 // These take typed words as their answer and send it back themselves.
 const TAKES_WORDS = ['ask-question', 'ask-detailed-question', 'choose-plugin'];
+// Question cards whose answer typed in the chat goes out as the user's message.
+const IN_CHAT = ['ask-question', 'ask-detailed-question'];
 
 // A form waits for its own Submit, so typed words never answer one.
 const askingCard = () =>
-	pendingCards(conversation.messages).find((card) => !formFor(card.toolCallId));
+	pendingCards(conversation.messages).find(
+		(card) => !formFor(card.toolCallId) && !formOf(card),
+	);
 
 const SETTINGS = { title: 'site title', description: 'tagline' };
 
@@ -1572,6 +1622,12 @@ const questionOf = ({ input = {}, ...card }) => {
 	if (name === 'media-upload') {
 		return `Which image should be ${{ icon: 'your site icon', logo: 'your logo' }[input.target] ?? 'here'}?`;
 	}
+	if (name === 'confirm-page-status') {
+		return input.status === 'publish'
+			? `Publish "${input.title}"?`
+			: `Change "${input.title}" to ${input.status}?`;
+	}
+	if (name === 'open-page') return input.say ?? '';
 	const ability = abilityOf(name) && abilityNamed(abilityOf(name));
 	return ability ? `Run "${ability.label}" from ${ability.plugin}?` : '';
 };
@@ -1581,70 +1637,173 @@ const optionsOf = ({ input = {} }) =>
 		.map((option) => option?.title ?? option?.label ?? option)
 		.filter((option) => typeof option === 'string');
 
+const LEAVES_IT =
+	'They leave the choice to you: pick one yourself, and do not ask them again.';
+
 // Typed past a list of titles, "something shorter" asks for others; it's no title of its own.
-const answeringNote = (card) => {
+const answeringNote = (card, { picks = false } = {}) => {
 	const question = questionOf(card);
 	const options = optionsOf(card);
-	return `The user typed this while the agent's card${question ? ` asking "${question}"` : ''} waited${options.length ? `, instead of picking one of its options (${options.join(', ')})` : ''}. It may be their answer, or something they want about it.`;
+	return `The user typed this while the agent's card${question ? ` asking "${question}"` : ''} waited${options.length ? `, instead of picking one of its options (${options.join(', ')})` : ''}. ${picks ? LEAVES_IT : 'It may be their answer, or something they want about it.'}`;
 };
-
-// The picker's choice of workflows has no tool, so typed words go with its question.
-export const answerChoice = (text, { question, options = [] }) =>
-	submit(text, {
-		context: `This is what the user typed on the agent's open card asking "${question}" instead of picking one of its options (${options.map(({ label }) => label).join(', ')}): it answers that card.`,
-	});
 
 const CHECKED_MESSAGES = 8;
 
-// Typed in the chat box, the words may ask for something else, which then goes past the question.
-const answersCheck = async (card, text) => {
+const KINDS = {
+	'ask-question': 'question',
+	'ask-detailed-question': 'question',
+	'choose-setting': 'pick a setting',
+	'choose-page': 'pick a page',
+	'choose-many': 'pick several',
+	'choose-plugin': 'pick a plugin',
+	'media-upload': 'picture',
+	'open-page': 'open a page',
+	'confirm-block': 'confirm',
+	'confirm-page-status': 'confirm',
+	'confirm-language': 'confirm',
+};
+
+const kindOf = (card) => {
+	const name = getToolName(card);
+	if (card.input?.blocks?.length) return 'which part';
+	return KINDS[name] ?? (abilityOf(name) ? 'confirm' : name);
+};
+
+// Typed in the chat box, the words may answer the card, turn it down, or ask for something else.
+export const checkTyped = async ({ question, options, kind }, text) => {
 	try {
 		const response = await fetch(`${AI_HOST}/api/agentx/answers`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				text,
-				question: questionOf(card),
-				options: optionsOf(card),
+				question,
+				options,
+				kind,
 				messages: conversation.messages.slice(-CHECKED_MESSAGES),
 			}),
 		});
-		if (!response.ok) return true;
-		const { answers } = await response.json();
-		return answers !== false;
+		if (!response.ok) return null;
+		const { answers, over, picks } = await response.json();
+		if (over === 'card' && picks) return 'pick';
+		return over ?? (answers === false ? 'other' : 'card');
 	} catch {
-		// Unsure, the words go to the question, as a typed answer on the card does.
-		return true;
+		// Unsure, the words go on the card, whose work reads them either way.
+		return null;
 	}
 };
 
+// Hidden at once, or the card sits there for the read's whole round trip.
+const readOver = (card, text) => {
+	useStatusStore.getState().reset();
+	useRunStore.setState({ checking: card.toolCallId });
+	return overCheck(card, text);
+};
+
+const overCheck = (card, text) =>
+	checkTyped(
+		{
+			question: questionOf(card),
+			options: optionsOf(card),
+			kind: kindOf(card),
+		},
+		text,
+	);
+
+const pickTyped = (card, text) => {
+	if (getToolName(card) === 'media-upload' && card.input?.choose) {
+		markActed();
+		return chooseOn(card.toolCallId);
+	}
+	return answerTyped(card, text, { picks: true, checked: true });
+};
+
+// Turned down in words, a card closes as its Cancel would, and its step ends with a short line.
+const dropTyped = (card, text) => {
+	markActed();
+	closeGutter();
+	const output = {
+		...(TYPED_PAST[getToolName(card)] ?? { canceled: true }),
+		typed: text,
+	};
+	// A card drawn in the reply, like a page's publish confirm, answers as its own Cancel does.
+	return pendingCall(card.toolCallId)
+		? answerCard(card, async () => output)
+		: finishCall(card.toolCallId, output);
+};
+
 // Typed on a card, or in the chat box while it waits, the words answer the card.
-export const answerTyped = (card, text) => {
+// checked: already read against the card, so the backend skips its own check.
+export const answerTyped = (
+	card,
+	text,
+	{ picks = false, checked = false } = {},
+) => {
 	const name = getToolName(card);
 	if (TAKES_WORDS.includes(name)) {
 		markActed();
-		return answerCard(card, async () => CARDS[name](card).answer(text));
+		return answerCard(card, async () => ({
+			...(await CARDS[name](card).answer(text)),
+			...(picks && { choose: LEAVES_IT }),
+			...(checked && { checked: true }),
+		}));
 	}
-	return sendText(text, { answers: card });
+	return sendText(text, { answers: card, picks });
 };
 
 // A card left open counts as skipped, so the model knows the user typed past it; a form stays open.
 // A workflow named here opens without the picker.
-export const sendText = async (
+// onCard and past: a card that isn't a tool, like a suggestion, was already read against the words.
+export const sendText = async (text, options) => {
+	try {
+		return await sendTyped(text, options);
+	} finally {
+		useRunStore.setState({ checking: null });
+	}
+};
+
+const sendTyped = async (
 	text,
-	{ workflow, sentForm, task, again, hidden, context, answers, nudge } = {},
+	{
+		workflow,
+		sentForm,
+		task,
+		again,
+		hidden,
+		context,
+		answers,
+		nudge,
+		onCard: aboutCard,
+		past: pastCard,
+		picks = false,
+		inChat = false,
+	} = {},
 ) => {
 	const plain = !workflow && !sentForm && !task && !again && !hidden;
-	const open = answers ?? (plain && !context && !typing ? askingCard() : null);
-	const question =
-		Boolean(open) && !answers && TAKES_WORDS.includes(getToolName(open));
-	if (question && (await answersCheck(open, text))) {
-		return answerTyped(open, text);
+	const open =
+		answers ??
+		(plain && !context && !typing
+			? (askingCard() ?? cardsTypedPast(conversation.messages)[0])
+			: null);
+	const read = open && !answers ? await readOver(open, text) : null;
+	if (
+		(read === 'card' || read === 'pick') &&
+		IN_CHAT.includes(getToolName(open))
+	) {
+		return sendTyped(text, {
+			answers: open,
+			picks: read === 'pick',
+			inChat: true,
+		});
 	}
-	// A new request goes past the question as a message of its own.
-	const asked = question ? null : open;
+	if (read === 'pick') return pickTyped(open, text);
+	if (read === 'card') return answerTyped(open, text, { checked: true });
+	if (read === 'drop') return dropTyped(open, text);
+	const past = read === 'other' || Boolean(pastCard);
+	// A new request goes past the card as a message of its own.
+	const asked = past ? null : open;
 	// Typed past a card about one part, the words stay on that part, queued or not.
-	const free = !(answers || sentForm || task || again || hidden);
+	const free = !(answers || sentForm || task || again || hidden || past);
 	let over =
 		asked ??
 		(free
@@ -1710,10 +1869,12 @@ export const sendText = async (
 			card,
 			formFor(card.toolCallId)
 				? OPEN
-				: card.toolCallId === (over ?? asked)?.toolCallId
-					? // As "answer", a title card's model saved "something shorter" as the title.
-						{ skipped: true, typed: text }
-					: (takeHeld(card.toolCallId) ?? { skipped: true }),
+				: inChat && card.toolCallId === asked?.toolCallId
+					? { answeredInChat: true, ...(picks && { choose: LEAVES_IT }) }
+					: card.toolCallId === (over ?? asked)?.toolCallId
+						? // As "answer", a title card's model saved "something shorter" as the title.
+							{ skipped: true, typed: text }
+						: (takeHeld(card.toolCallId) ?? { skipped: true }),
 		);
 	}
 	for (const card of cardsTypedPast(conversation.messages)) {
@@ -1728,20 +1889,36 @@ export const sendText = async (
 	attached = null;
 	const unseen = hidden && all === text;
 	// Joined to other typed words, the context would answer a request it wasn't written for.
+	// A card answered in the chat already says so; the note would read as part of the answer.
 	const told =
 		all === text &&
-		(context || ((over ?? asked) && answeringNote(over ?? asked)));
+		(context ||
+			(!inChat && (over ?? asked) && answeringNote(over ?? asked, { picks })));
+	// Read before it went, so the router keeps it with the card's work or starts it fresh.
+	const onCard = Boolean(answers || aboutCard) && all === text;
+	const goesPast = past && all === text;
+	const undid = takeUndid();
 	return conversation.sendMessage(
 		// Only messages are saved, so the bubble keeps the pick after a reload.
 		{
 			text: all,
-			...((picked || again || unseen || told || nudge) && {
+			...((picked ||
+				again ||
+				unseen ||
+				told ||
+				nudge ||
+				onCard ||
+				goesPast ||
+				undid) && {
 				metadata: {
 					...(picked && { picked }),
 					...(again && { again }),
 					...(unseen && { hidden: true }),
 					...(told && { context: told }),
 					...(nudge && { nudge }),
+					...(onCard && { onCard }),
+					...(goesPast && { past: true }),
+					...(undid && { undid }),
 				},
 			}),
 		},
@@ -1785,6 +1962,7 @@ export const sendPlanStep = ({
 	wrap,
 	order,
 	adds,
+	answers,
 	items: rewrites,
 	copies,
 	form,
@@ -1811,6 +1989,7 @@ export const sendPlanStep = ({
 					...(wrap && { wrap }),
 					...(order && { order }),
 					...(adds && { adds }),
+					...(answers && { answers }),
 					...(rewrites && { items: rewrites }),
 					...(copies && { copies }),
 					...(form && { form }),
@@ -1846,6 +2025,7 @@ const stepsFor = (plan) =>
 			wrap,
 			order,
 			adds,
+			answers,
 			items,
 			form,
 			copies,
@@ -1864,6 +2044,7 @@ const stepsFor = (plan) =>
 				...(layout && { wrap: layout }),
 				...(lists && { order: lists }),
 				...(adds && { adds: true }),
+				...(answers && { answers: true }),
 				...(items && { items: true }),
 				...(form && { form }),
 				...(copies && { copies: true }),
@@ -2024,9 +2205,8 @@ export const closeForm = async (form) => {
 	dropForm(form.id);
 };
 
-// A card or a choice the run ended on would be skipped unseen.
-const waitsOnUser = (messages) =>
-	Boolean(pendingCard(messages) || messages.at(-1)?.metadata?.options?.length);
+// A card the run ended on would be skipped unseen.
+const waitsOnUser = (messages) => Boolean(pendingCard(messages));
 
 // The user stopped it, it failed, or it asks the user something, so carrying on is the user's call.
 export const sendQueued = () => {
@@ -2182,10 +2362,11 @@ if (
 		...conversation.messages,
 		{ id: generateId(), role: 'assistant', parts: [{ type: 'data-guide' }] },
 	];
+	track('guide-opened', { guide: 'site', from: 'build' });
 }
 
 // The user's words, then the guide, with no request to the agent.
-export const startStoreGuide = (text, nudge) => {
+export const startStoreGuide = (text, { nudge, from } = {}) => {
 	conversation.messages = [
 		...conversation.messages,
 		{
@@ -2195,11 +2376,11 @@ export const startStoreGuide = (text, nudge) => {
 			...(nudge && { metadata: { nudge } }),
 		},
 	];
-	insertStoreGuide();
+	insertStoreGuide(from);
 };
 
 // The agent never sees it; one put in again moves to the newest place in the chat.
-export const insertStoreGuide = () => {
+export const insertStoreGuide = (from) => {
 	conversation.messages = [
 		...conversation.messages.filter(
 			({ parts }) =>
@@ -2213,6 +2394,7 @@ export const insertStoreGuide = () => {
 			parts: [{ type: 'data-guide', data: { guide: 'store' } }],
 		},
 	];
+	track('guide-opened', { guide: 'store', ...(from && { from }) });
 	saveConversation();
 };
 

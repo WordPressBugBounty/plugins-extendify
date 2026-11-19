@@ -1,6 +1,6 @@
 import { setupSuggestions } from '@agentx/chat/suggestions';
 import { isLive, STEPS } from '@agentx/guide/steps';
-import { shownStoreSteps, storeStepDone } from '@agentx/guide/store/StoreGuide';
+import { storeGuideEnded } from '@agentx/guide/store/StoreGuide';
 import { offered } from '@agentx/lib/guide';
 import { ACTED, readHistory } from '@agentx/lib/nudges';
 import { useChangedStore } from '@agentx/state/changed';
@@ -59,10 +59,7 @@ export const onShop = (page) => ['shop', 'product'].includes(page?.kind);
 
 export const storeUnfinished = () => {
 	const store = useStoreGuideStore.getState();
-	return (
-		Boolean(store.available) &&
-		!shownStoreSteps().every(({ id }) => storeStepDone(store, id))
-	);
+	return Boolean(store.available) && !storeGuideEnded(store);
 };
 
 export const guideComplete = (steps) =>
@@ -74,9 +71,7 @@ export const storeGuideDue = () => {
 	const store = useStoreGuideStore.getState();
 	if (!store.available) return false;
 	const guideDone = guideComplete(useGuideStore.getState().steps);
-	const storeDone = shownStoreSteps().every(({ id }) =>
-		storeStepDone(store, id),
-	);
+	const storeDone = storeGuideEnded(store);
 	const history = readHistory()[STORE_NUDGE];
 	return (
 		guideDone && !storeDone && !history?.calledAt && !history?.interactedAt
@@ -89,6 +84,6 @@ export const storeNotified = () => {
 	return (
 		Boolean(store.available) &&
 		Boolean(readHistory()[ACTED]?.since) &&
-		!shownStoreSteps().every(({ id }) => storeStepDone(store, id))
+		!storeGuideEnded(store)
 	);
 };

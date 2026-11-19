@@ -28,8 +28,6 @@ class ProductParts
         'core/post-excerpt' => 'summary',
     ];
     const DESCRIPTION = 'single-product/tabs/description.php';
-    // WooCommerce's save strips these from a description, so the page's copy of one can't be saved back.
-    const STRIPPED = '/<(iframe|script|form|input|textarea|select|button|object|embed|video|audio|style)\b/i';
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     public static function mark()
@@ -79,7 +77,7 @@ class ProductParts
             return;
         }
 
-        if (self::savable((string) \get_post_field('post_content', $product))) {
+        if (SavableContent::check((string) \get_post_field('post_content', $product))) {
             // After the content's own filters, so what's marked is what the page shows of it.
             \add_filter('the_content', [self::class, 'describedContent'], 13);
         }
@@ -118,16 +116,6 @@ class ProductParts
     private static function lengthOf(array $block)
     {
         return (int) ($block['attrs']['excerptLength'] ?? 55);
-    }
-
-    // The page shows the description rendered, which saved back would freeze blocks, shortcodes and embeds.
-    private static function savable($raw)
-    {
-        return trim($raw) !== ''
-            && !\has_blocks($raw)
-            && !preg_match('/' . \get_shortcode_regex() . '/', $raw)
-            && !preg_match('#^\h*https?://[^\s<>"]+\h*$#im', $raw)
-            && !preg_match(self::STRIPPED, $raw);
     }
 
     private static function excerpt($html, array $block, $post)

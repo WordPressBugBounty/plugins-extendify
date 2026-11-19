@@ -3,13 +3,17 @@ import { blockById, blockMarkup, edgesOf } from '@agentx/lib/pick-block';
 
 // Read back whole in one request, so a long page sends only its first blocks.
 const MOST = 400;
-const SECTIONS_SHOWN = 2;
+// Under this share of the screen, and not whole, a section is a sliver at its edge.
+const SLIVER = 0.25;
 // A long menu section would push the rest of the screen out of the request.
 const MOST_ON_SCREEN = 120;
 const TEXT_LENGTH = 120;
 // A quoted phrase can sit past the outline's cut, deep in a long paragraph.
 const WORDS_LENGTH = 600;
 const SECTION_NAME_LENGTH = 60;
+// A card's words, enough for its name, role and price, without a long description.
+const CARD_LENGTH = 300;
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 // A long menu or gallery would crowd the rest of the page out of the request.
 const MOST_IN_SECTION = 60;
 const HTML_LENGTH = 300;
@@ -124,16 +128,39 @@ const shownHeight = (element) => {
 	return Math.max(0, Math.min(bottom, height) - Math.max(top, 0));
 };
 
-// The sections the user sees most of, then the header with the menu, scrolled away or not.
+// The two sections showing most once offered a heading from one 10px on screen.
+const inView = (sections, view) => {
+	const placed = sections.flatMap((section) => {
+		const { top, bottom } = section.getBoundingClientRect();
+		const shown = Math.max(0, Math.min(bottom, view) - Math.max(top, 0));
+		return shown > 0 ? [{ section, top, bottom, shown }] : [];
+	});
+	const middle = view / 2;
+	const away = ({ top, bottom }) => Math.max(0, top - middle, middle - bottom);
+	const whole = ({ top, bottom }) => top >= 0 && bottom <= view;
+	const [center] = placed.toSorted((a, b) => away(a) - away(b));
+	if (!center) return [];
+	if (whole(center)) return [center.section];
+	const [next] = placed
+		.filter(
+			(box) => box !== center && (whole(box) || box.shown >= view * SLIVER),
+		)
+		.toSorted(
+			(a, b) => Number(whole(b)) - Number(whole(a)) || b.shown - a.shown,
+		);
+	return next ? [center.section, next.section] : [center.section];
+};
+
+// The sections the user is looking at, then the header with the menu, scrolled away or not.
 export const onScreen = (doc) => {
 	const sections = sectionsOf(doc);
 	const header = sections.find((section) =>
 		section.querySelector(`[${BLOCK_TYPE}="core/navigation"]`),
 	);
-	const shown = sections
-		.filter((section) => section !== header && shownHeight(section) > 0)
-		.sort((a, b) => shownHeight(b) - shownHeight(a))
-		.slice(0, SECTIONS_SHOWN);
+	const shown = inView(
+		sections.filter((section) => section !== header),
+		doc.defaultView.innerHeight,
+	);
 	return [...sections.filter((section) => shown.includes(section)), header]
 		.filter(Boolean)
 		.flatMap((section) =>
@@ -168,21 +195,54 @@ const hiddenOf = (element) => {
 	return hidden ? { hidden } : {};
 };
 
+// The card a block sits in: the closest holder under its section that has a heading.
+const cardOf = (element, section) => {
+	if (element === section) return null;
+	for (let at = holderOf(element); at && at !== section; at = holderOf(at)) {
+		if (at.querySelector(HEADINGS)) return at;
+	}
+	return null;
+};
+
+const cleaned = (text) => text.replace(/\s+/g, ' ').trim();
+
 // The heading of the card a block sits in, which tells a bare price apart.
-const nearOf = (element) => {
-	const holderAbove = (at) => at.parentElement?.closest(`[${BLOCK}]`);
-	for (let at = holderAbove(element); at; at = holderAbove(at)) {
-		const heading = [...at.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(
-			(each) => !element.contains(each),
-		);
-		if (heading) {
-			return heading.textContent
-				.replace(/\s+/g, ' ')
-				.trim()
-				.slice(0, SECTION_NAME_LENGTH);
+// A card's own heading has none, or "Sarah Jenkins" read as being in the next card, "Michael Vance".
+const nearOf = (element, section) => {
+	const heading = [
+		...(cardOf(element, section)?.querySelectorAll(HEADINGS) ?? []),
+	].find((each) => !element.contains(each));
+	return heading
+		? cleaned(heading.textContent).slice(0, SECTION_NAME_LENGTH)
+		: '';
+};
+
+// Every word a block shows, its inner blocks' too, spaced so a heading and the line under it stay apart.
+const allText = (element) => {
+	const walker = element.ownerDocument.createTreeWalker(
+		element,
+		NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+		{
+			acceptNode: (node) =>
+				node.nodeType === Node.ELEMENT_NODE &&
+				(UNSEEN.includes(node.tagName) || !shows(node))
+					? NodeFilter.FILTER_REJECT
+					: NodeFilter.FILTER_ACCEPT,
+		},
+	);
+	const words = [];
+	while (walker.nextNode()) {
+		if (walker.currentNode.nodeType === Node.TEXT_NODE) {
+			words.push(walker.currentNode.data);
 		}
 	}
-	return '';
+	return cleaned(words.join(' '));
+};
+
+// Every word of that card, so "Michael's title" finds his title, whose own words never name him.
+const cardWordsOf = (element, section) => {
+	const card = cardOf(element, section);
+	return card ? allText(card).slice(0, CARD_LENGTH) : '';
 };
 
 // The whole page, so words the user names are found off screen too.
@@ -195,7 +255,8 @@ export const pageWords = (doc) => {
 			const { hidden } = hiddenOf(element);
 			if (!text && !hidden) return [];
 			const section = sections.find((each) => each.contains(element));
-			const near = nearOf(element);
+			const near = nearOf(element, section);
+			const card = cardWordsOf(element, section);
 			return [
 				{
 					id: element.getAttribute(BLOCK),
@@ -206,6 +267,7 @@ export const pageWords = (doc) => {
 					...(near &&
 						near !== sectionName(section) &&
 						near !== text && { near }),
+					...(card && card !== text && { card }),
 					onScreen: shownHeight(element) > 0,
 					section: sectionName(section),
 				},
@@ -318,12 +380,15 @@ export const pageParts = (doc, kind) => {
 			const { width, height } = element.getBoundingClientRect();
 			const text = ownText(element);
 			const inside = text ? '' : insideOf(element);
-			const section = sectionName(
-				sections.find((each) => each === element || each.contains(element)),
+			const holder = sections.find(
+				(each) => each === element || each.contains(element),
 			);
+			const section = sectionName(holder);
 			// A photo's alt is usually empty, so its card is all "Sam's picture" names.
 			const near =
-				text || inside || !PICTURES.includes(type) ? '' : nearOf(element);
+				text || inside || !PICTURES.includes(type)
+					? ''
+					: nearOf(element, holder);
 			return {
 				id: element.getAttribute(BLOCK),
 				type,

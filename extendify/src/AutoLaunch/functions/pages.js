@@ -6,13 +6,29 @@ import { pageNames } from '@shared/lib/pages';
 import apiFetch from '@wordpress/api-fetch';
 import { createBlock, parse, serialize } from '@wordpress/blocks';
 import { __ } from '@wordpress/i18n';
+import { addQueryArgs } from '@wordpress/url';
 import { setStatus } from './helpers';
 
 // Slugs that plugins own — skip creating design-build pages for these.
 export const PLUGIN_OWNED_PAGES = [
 	{ slug: 'shop', plugin: 'woocommerce' },
 	{ slug: 'events', plugin: 'the-events-calendar' },
+	{ slug: 'courses', plugin: 'learning-management-system' },
 ];
+
+export const getCoursesPage = async () => {
+	const link = await apiFetch({
+		path: addQueryArgs('/extendify/v1/auto-launch/post-type-archive-link', {
+			postType: 'mto-course',
+		}),
+	}).catch(() => null);
+	if (!link) return null;
+	return {
+		title: { rendered: __('Courses', 'extendify-local') },
+		slug: 'courses',
+		link,
+	};
+};
 
 export const isBlogPage = ({ originalSlug }) => originalSlug === 'blog';
 

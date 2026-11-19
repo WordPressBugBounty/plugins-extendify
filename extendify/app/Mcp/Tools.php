@@ -97,11 +97,21 @@ class Tools
      */
     public static function servedElsewhere()
     {
+        $courseWrites = [
+            'masteriyo/course-create',
+            'masteriyo/course-update',
+            'masteriyo/course-delete',
+            'masteriyo/course-restore',
+        ];
         $served = [];
         foreach (Surface::reachable() as $reached) {
             $name = $reached['ability']->get_name();
             if (strpos($name, 'woocommerce/product-') === 0) {
                 $served['product'][] = $name;
+            }
+
+            if (in_array($name, $courseWrites, true)) {
+                $served['mto-course'][] = $name;
             }
         }
 

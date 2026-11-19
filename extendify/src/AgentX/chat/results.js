@@ -32,5 +32,7 @@ export const resultViewOf = (part) => {
 	const name = getToolName(part);
 	if (name === 'card-change') return part.output?.image && ChangeResult;
 	if (previewsMap(part)) return MapResult;
+	// Turned down, it saved nothing to show.
+	if (name === 'confirm-language' && part.output?.canceled) return undefined;
 	return VIEWS[name];
 };

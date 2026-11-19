@@ -435,7 +435,22 @@ class Surface
     }
 
     /**
-     * The run controller insists on the method an ability's annotations imply.
+     * The verb core's run controller insists on, from an ability's own annotations.
+     *
+     * @param array $annotations - Its meta annotations.
+     * @return string
+     */
+    public static function method(array $annotations)
+    {
+        if (!empty($annotations['readonly'])) {
+            return 'GET';
+        }
+
+        return !empty($annotations['destructive']) && !empty($annotations['idempotent']) ? 'DELETE' : 'POST';
+    }
+
+    /**
+     * An ability's tool definition and the method its run needs.
      *
      * @param \WP_Ability $ability     - The registered ability.
      * @param array       $annotations - Its meta annotations.
@@ -444,12 +459,7 @@ class Surface
      */
     private static function ability($ability, array $annotations, $mode)
     {
-        $method = 'POST';
-        if (!empty($annotations['readonly'])) {
-            $method = 'GET';
-        } elseif (!empty($annotations['destructive']) && !empty($annotations['idempotent'])) {
-            $method = 'DELETE';
-        }
+        $method = self::method($annotations);
 
         // An ability may branch its whole input with oneOf rather than name properties.
         $schema = self::normalize($ability->get_input_schema());

@@ -8,6 +8,7 @@ import {
 	retryTwice,
 	setStatus,
 } from '@auto-launch/functions/helpers';
+import { withStoreFromPlugins } from '@auto-launch/functions/plugins';
 import { getHeadersAndFooters } from '@auto-launch/functions/wp';
 import { launchStrings } from '@auto-launch/strings';
 import { PATTERNS_HOST } from '@constants';
@@ -48,7 +49,7 @@ export const handleHome = async ({
 
 	const body = JSON.stringify({
 		...reqDataBasics,
-		siteProfile,
+		siteProfile: withStoreFromPlugins(siteProfile, sitePlugins),
 		siteImages: siteImageUrlsByType(siteImages),
 		sitePlugins,
 		aiHeaders,

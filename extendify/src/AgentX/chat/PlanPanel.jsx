@@ -1,4 +1,4 @@
-import { StatusLine } from '@agentx/chat/StatusLine';
+import { oneFor } from '@agentx/chat/StatusLine';
 import { CARD_ACTION } from '@agentx/chat/styles';
 import { stepsOf, usePlanStore } from '@agentx/state/plan';
 import { useId, useState } from '@wordpress/element';
@@ -166,7 +166,7 @@ export const PlanPanel = ({
 	steps,
 	onStop,
 	adjusting = false,
-	doing,
+	turn,
 }) => {
 	const heading = useId();
 	// The rewrite takes the place of every step not done, so its line sits where they start.
@@ -215,30 +215,26 @@ export const PlanPanel = ({
 					<li className="flex items-start gap-2">
 						<MARKS.running />
 						<span className="min-w-0 break-words">
-							{
-								// translators: Shown in place of the steps not done yet in the AI Agent's plan, a list of steps in the chat, while it rewrites them after the user asked for a change or a step couldn't be done.
-								__('Making plan adjustments', 'extendify-local')
-							}
+							{oneFor(turn, [
+								// translators: Shown in place of the steps not done yet in the AI Agent's plan, a list of steps in the chat, while it rewrites them after the user asked for a change or a step couldn't be done. Keep the meaning and tone rather than translating word for word.
+								__('Adjusting the plan', 'extendify-local'),
+								// translators: Shown in place of the steps not done yet in the AI Agent's plan, a list of steps in the chat, while it rewrites them after the user asked for a change or a step couldn't be done. Keep the meaning and tone rather than translating word for word.
+								__('Rethinking the plan', 'extendify-local'),
+							])}
 						</span>
 					</li>
 				)}
 				{after.map((step) => (
 					<Step key={step.id} step={step} doubted />
 				))}
-				{doing && (
-					<li className="flex items-start gap-2">
-						<MARKS.running />
-						<StatusLine
-							text={doing}
-							as="span"
-							className="min-w-0 break-words"
-						/>
-					</li>
-				)}
 			</ol>
 		</section>
 	);
 };
+
+// The planner asked or answered something, which shows as the reply alone.
+export const answersOnly = ({ steps = [] } = {}) =>
+	steps.length > 0 && steps.every((step) => step.answers);
 
 // A tool line like any other: closed until clicked, and never folded into "N steps".
 export const PlanEnded = ({ title, titleDone, ended, steps }) => {
@@ -288,7 +284,12 @@ export const PlanInline = ({ part }) => {
 		(state) => state.plan?.toolCallId === part.toolCallId,
 	);
 	// A rewrite of a running plan shows in that plan.
-	if (running || part.state !== 'output-available' || part.input?.revises) {
+	if (
+		running ||
+		part.state !== 'output-available' ||
+		part.input?.revises ||
+		answersOnly(part.input)
+	) {
 		return null;
 	}
 	const { ended, steps } = part.output ?? {};

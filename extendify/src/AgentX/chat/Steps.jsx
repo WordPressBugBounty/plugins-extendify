@@ -1,7 +1,7 @@
 import { ImageThumb } from '@agentx/chat/ImageThumb';
 import { MapResult } from '@agentx/chat/MapResult';
 import { resultViewOf } from '@agentx/chat/results';
-import { StatusLine, thinking } from '@agentx/chat/StatusLine';
+import { StatusLine, useHeld } from '@agentx/chat/StatusLine';
 import { readsBack } from '@agentx/chat/tools';
 import { triedLabel } from '@agentx/lib/changes';
 import { Spinner } from '@agentx/spinner/Spinner';
@@ -105,36 +105,39 @@ const Step = ({ step, labels }) => {
 const FINISHED = ['output-available', 'output-error'];
 const finished = (step) => FINISHED.includes(step.state);
 
-// An edit's own label needs its input, so until then it reads as Thinking.
+// An edit's own label needs its input, which arrives after the step starts.
 const NAMED_BY_INPUT = ['edit-blocks'];
 
 const runningLabel = (step, labels) =>
 	labels?.working ??
 	(NAMED_BY_INPUT.includes(getToolName(step))
-		? thinking()
+		? null
 		: (step.title ?? getToolName(step)));
 
-const Running = ({ step, labels }) => (
-	<li className="flex items-center gap-2">
-		<Spinner />
-		<StatusLine text={runningLabel(step, labels)} as="span" className="" />
-	</li>
-);
+const Running = ({ step, labels }) => {
+	const label = useHeld(runningLabel(step, labels));
+	return (
+		<li className="flex items-center gap-2">
+			<Spinner />
+			<StatusLine text={label} as="span" className="" />
+		</li>
+	);
+};
 
 export const Steps = ({ steps: parts, labels, working, status, folds }) => {
 	const [toggled, setOpen] = useState(null);
 	const open = toggled ?? parts.some((part) => part.expanded);
 	// A tool cut off by a Stop never finishes.
 	const steps = working ? parts : parts.filter(finished);
-	if (!steps.length) return null;
 	const running = working && steps.findLast((step) => !finished(step));
+	const doing = useHeld(
+		working
+			? (status ??
+					(running ? runningLabel(running, labels[running.toolCallId]) : null))
+			: null,
+	);
+	if (!steps.length) return null;
 	const count = steps.filter(finished).length;
-	const doing =
-		working &&
-		(status ??
-			(running
-				? runningLabel(running, labels[running.toolCallId])
-				: thinking()));
 
 	const list = (
 		<ul

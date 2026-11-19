@@ -46,6 +46,7 @@ export const ImageStep = ({
 		openSheet,
 		fromWords,
 		which,
+		choose,
 		tabs,
 		openerRef,
 		demo,
@@ -67,10 +68,6 @@ export const ImageStep = ({
 		if (sheet) setShownTab(sheet);
 	}, [sheet]);
 	const [over, setOver] = useState(false);
-	const choose =
-		which === 'block' && typeof part.input?.choose === 'string'
-			? part.input.choose.trim()
-			: '';
 	const question =
 		part.input?.question ||
 		{

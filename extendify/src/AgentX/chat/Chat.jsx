@@ -16,13 +16,13 @@ import {
 import {
 	addsIn,
 	answerCard,
-	answerChoice,
 	answerProactive,
 	answerTyped,
 	asksFirst,
 	asksToPick,
 	blockName,
 	changedIn,
+	checkTyped,
 	closeForm,
 	colorsOpen,
 	conversation,
@@ -68,7 +68,6 @@ import {
 	sendReport,
 	sendReportComment,
 	sendTask,
-	sendText,
 	sendWrapUp,
 	showCard,
 	showForm,
@@ -84,14 +83,14 @@ import {
 } from '@agentx/chat/conversation';
 import { DraftBar } from '@agentx/chat/DraftBar';
 import { Feedback } from '@agentx/chat/Feedback';
-import { FeedbackSheet } from '@agentx/chat/FeedbackSheet';
+import { FeedbackNote } from '@agentx/chat/FeedbackNote';
 import { FormCard } from '@agentx/chat/FormCard';
 import { formOf } from '@agentx/chat/forms';
 import { gutterOf } from '@agentx/chat/gutter';
 import { Messages } from '@agentx/chat/Messages';
 import { Nudge } from '@agentx/chat/Nudge';
 import { OneButtonCard } from '@agentx/chat/OneButtonCard';
-import { PlanPanel } from '@agentx/chat/PlanPanel';
+import { answersOnly, PlanPanel } from '@agentx/chat/PlanPanel';
 import { PluginUpdate } from '@agentx/chat/PluginUpdate';
 import { ProactiveCard } from '@agentx/chat/ProactiveCard';
 import { usePlanFocus } from '@agentx/chat/plan-focus';
@@ -110,13 +109,14 @@ import { QueuedMessage } from '@agentx/chat/QueuedMessage';
 import { RefreshCard } from '@agentx/chat/RefreshCard';
 import { ReportNote } from '@agentx/chat/ReportNote';
 import { previewsMap } from '@agentx/chat/results';
-import { SimpleMultipleChoice } from '@agentx/chat/SimpleMultipleChoice';
+import { oneFor } from '@agentx/chat/StatusLine';
 import { ROW_CARD_SHAPE } from '@agentx/chat/styles';
 import { allSuggestions, PROFILE_REFRESHES } from '@agentx/chat/suggestions';
 import { TaskCard } from '@agentx/chat/TaskCard';
 import { isCard } from '@agentx/chat/tools';
 import { WelcomeBack } from '@agentx/chat/WelcomeBack';
 import { GuideImageSheet } from '@agentx/guide/GuideImageSheet';
+import { abilityNamed, abilityOf, isDelete } from '@agentx/lib/abilities';
 import { siteFrame } from '@agentx/lib/block-box';
 import { stagedCount } from '@agentx/lib/changes';
 import { askToSave, askToSaveDue, undoTo } from '@agentx/lib/draft-actions';
@@ -191,8 +191,8 @@ import {
 	editsOf,
 	endOf,
 	endPlanUndone,
+	focusOf,
 	idOf,
-	lastEdit,
 	markBackNotDone,
 	markDuring,
 	markEdited,
@@ -246,6 +246,16 @@ import {
 
 // Gutter tools that ask a question, which show in the chat; the confirms stay in the gutter.
 const ASKS_IN_CHAT = ['choose-page', 'choose-many', 'media-upload'];
+
+// Gone unseen, a form that saves to the site looks done, and one typed in loses their words.
+const mustFinish = ({ tool, edits = {} }) =>
+	tool !== 'ask-form' || Object.keys(edits).length > 0;
+
+const deleteAsked = (card) => {
+	const name = card && abilityOf(getToolName(card));
+	const ability = name && abilityNamed(name);
+	return Boolean(ability && isDelete(ability));
+};
 
 const discarding = (title) => ({
 	text: sprintf(
@@ -510,19 +520,21 @@ const aboutNudge = (
 	taken,
 });
 
-const confirmingStep = () => ({
-	id: 'confirm',
-	// translators: The last step of the AI Agent's plan, a list of steps above the chat box, shown while it checks the finished changes against what the user asked.
-	title: __('Confirming the result', 'extendify-local'),
-	state: 'running',
-});
+// A row of its own under every plan repeated what the status line can say.
+const confirmingLine = (turn) =>
+	oneFor(turn, [
+		// translators: The AI Agent's status line above the chat box, shown while it checks a finished plan's changes against what the user asked. Keep the meaning and tone rather than translating word for word.
+		__('Confirming the result', 'extendify-local'),
+		// translators: The AI Agent's status line above the chat box, shown while it checks a finished plan's changes against what the user asked. Keep the meaning and tone rather than translating word for word.
+		__('Making sure the change landed', 'extendify-local'),
+	]);
 
 export const Chat = (notices) => {
 	const live = useChat({ chat: conversation });
 	const demo = useShellStore((state) => state.chatDemo);
-	const { regenerate } = live;
 	// Each typed-past nudge is judged once, by the reply to the words that passed it.
 	const judged = useRef(new Set());
+	const typedPast = useRef({});
 	const box = useRef(null);
 	// A phone would pop its keyboard up over the site.
 	useEffect(() => {
@@ -563,6 +575,7 @@ export const Chat = (notices) => {
 	const root = useRef(null);
 	const floating = useRef(null);
 	const { messages = [], status = 'ready', error } = demo ?? live;
+	const turn = messages.findLast(({ role }) => role === 'user')?.id;
 	const { update, pluginUpdate, pluginUpdateUrl } = demo ?? notices;
 	const { compact } = notices;
 	const last = messages.at(-1);
@@ -619,8 +632,8 @@ export const Chat = (notices) => {
 	useEffect(() => {
 		if (!storeOpening || working) return;
 		useStoreGuideStore.setState({ opening: false });
-		markCalled(STORE_NUDGE);
-		insertStoreGuide();
+		markCalled(STORE_NUDGE, 'agent');
+		insertStoreGuide('agent');
 	}, [storeOpening, working]);
 	// Only a page about a nudge brings one up; moving to another page clears the card.
 	useEffect(() => {
@@ -660,10 +673,13 @@ export const Chat = (notices) => {
 		if (commandsOpen) track('commands-opened');
 	}, [commandsOpen]);
 	const showFeedback = demo ? Boolean(demo.feedback) : feedbackOpen;
+	const showGuideSheet = !demo && Boolean(guideSheet);
+	const formSheet = useShellStore((state) => state.formSheet);
+	const docked =
+		showChanges || showCommands || showGuideSheet || (!demo && formSheet);
 	const reportAfter = useReportStore((state) => state.after);
 	const reportNote = useReportStore((state) => state.note);
 	const flagged = useReportStore((state) => state.flagged);
-	// A tester's ERROR sends the chat at once and asks what went wrong.
 	useEffect(() => {
 		if (!flagged) return;
 		useReportStore.setState({ flagged: null });
@@ -709,12 +725,12 @@ export const Chat = (notices) => {
 	const gutterOpen = useGutterStore((state) => Boolean(state.card));
 	// A demo state shows only its own, not the live chat's.
 	const plan = demo ? (demo.plan ?? null) : livePlan;
-	const planShown = Boolean(plan);
+	const planShown = Boolean(plan) && !answersOnly(plan);
 	const planWaits = !demo && Boolean(liveCard || answeringCard);
 	const livePlanning = usePlanStore((state) => state.planning);
 	// A question from plan mode takes the card's place until it's answered.
 	const planningShown =
-		!demo && !livePlan && Boolean(livePlanning) && !planWaits;
+		!demo && !livePlan && Boolean(livePlanning?.title) && !planWaits;
 	// A run that ends with no plan leaves no card.
 	useEffect(() => {
 		if (!liveWorking) stopPlanning();
@@ -736,6 +752,8 @@ export const Chat = (notices) => {
 		const was = running.current;
 		running.current = null;
 		if (!was) return;
+		// A plan of answers alone ends on its answer, with no closing line to take the card's place.
+		if (was.steps.every((step) => step.answers)) return;
 		const finished = usePlanStore.getState().completed === was.toolCallId;
 		const last = live.messages.at(-1);
 		setEnded({
@@ -766,9 +784,7 @@ export const Chat = (notices) => {
 			? (madeNow ??
 					(livePlan.sent?.edit
 						? idOf(livePlan, livePlan.part)
-						: (nextEdit(livePlan)?.part ??
-							lastEdit(livePlan)?.part ??
-							idOf(livePlan, livePlan.part))))
+						: focusOf(livePlan)))
 			: null,
 		livePlan?.sent,
 	);
@@ -800,7 +816,9 @@ export const Chat = (notices) => {
 		const passed = asked?.metadata?.nudge;
 		if (passed && !passed.taken && !judged.current.has(asked.id)) {
 			judged.current.add(asked.id);
-			(ended.metadata?.nudgeTaken ? markCalled : markInteracted)(passed.id);
+			if (ended.metadata?.nudgeTaken)
+				markCalled(passed.id, typedPast.current[passed.id]);
+			else markInteracted(passed.id);
 		}
 		const {
 			workflow,
@@ -1040,6 +1058,11 @@ export const Chat = (notices) => {
 					markEdited();
 					return replanFor(addsIn(reply));
 				}
+				// An answer step's words are its whole work, so the plan goes on past it.
+				const answering = livePlan.steps.find(
+					({ id }) => id === sent.step,
+				)?.answers;
+				if (answering && textOf(reply).trim()) return markEdited();
 				// A step that answered only in words, like a question, ends the plan there for the user to answer.
 				return textOf(reply).trim() ? end() : markSkipped();
 			}
@@ -1093,6 +1116,7 @@ export const Chat = (notices) => {
 			...(next.step.wrap && { wrap: wrapOf(livePlan, next.step) }),
 			...(next.step.order && { order: orderOf(livePlan, next.step) }),
 			...(next.step.adds && { adds: true }),
+			...(next.step.answers && { answers: true }),
 			...(next.step.items && { items: true }),
 			...(next.step.copies && { copies: true }),
 			...(next.step.form && { form: next.step.form }),
@@ -1109,10 +1133,11 @@ export const Chat = (notices) => {
 		action();
 		box.current?.focus();
 	};
-	const { question, options } =
-		(!working && last?.role === 'assistant' && last.metadata) || {};
 	// A demo's plugin may not be on this site, and only the site's abilities count as cards.
-	const pending = !working && (demo?.card ?? pendingCard(messages));
+	const checking = useRunStore((state) => state.checking);
+	const waitingCard = demo?.card ?? pendingCard(messages);
+	const pending =
+		!working && waitingCard?.toolCallId !== checking && waitingCard;
 	// A form shows from the forms store, which keeps it open past a sent message.
 	const pendingForm = pending && formOf(pending);
 	const card = !pendingForm && pending;
@@ -1133,18 +1158,6 @@ export const Chat = (notices) => {
 	const [dirty, setDirty] = useState(false);
 	const [replyTyping, setReplyTyping] = useState(false);
 	const [tooLong, setTooLong] = useState(false);
-	// Closed, a choice stays gone until the next reply brings its own.
-	const [closedChoice, setClosedChoice] = useState(null);
-	// An option names one of these; one this build doesn't know is left out.
-	const actions = {
-		'start-workflow': ({ workflow }) =>
-			regenerate({ messageId: last.id, body: { workflow } }),
-		'add-to-chat': ({ message }) => sendText(message),
-	};
-	const offered =
-		closedChoice === last?.id
-			? null
-			: options?.filter(({ action }) => actions[action]);
 	// The forms wait under a card that needs an answer, so one thing asks at a time.
 	const covered = Boolean(
 		cardView?.single || (Gutter && !asksInChat) || gutterCard,
@@ -1152,8 +1165,7 @@ export const Chat = (notices) => {
 	const picked =
 		(demo ? demo.nudges : !working && nudged && picks[nudged.id]) || {};
 	// Not while a card waits, or Tab would skip the card for a new request.
-	const waiting =
-		covered || asksInChat || Boolean(offered?.length) || Boolean(pendingForm);
+	const waiting = covered || asksInChat || Boolean(pendingForm);
 	// A nudge after a reply still typing out would show before the words it follows.
 	const nudgesWait = waiting || replyTyping;
 	// An empty chat opens on the welcome-back guide, its first request waiting for Tab.
@@ -1163,6 +1175,13 @@ export const Chat = (notices) => {
 			: demo
 				? (demo.welcome ?? null)
 				: welcomeBackItems(page);
+	const welcomeIds = welcome?.map(({ id }) => id).join(',');
+	useEffect(() => {
+		if (demo || !welcomeIds) return;
+		for (const nudge of welcomeIds.split(',')) {
+			track('nudge-shown', { nudge, slot: 'welcome' });
+		}
+	}, [welcomeIds]);
 	const suggested = nudgesWait
 		? null
 		: (picked.placeholder ?? welcome?.[0] ?? null);
@@ -1188,6 +1207,10 @@ export const Chat = (notices) => {
 	// The rating waits while any card is above the chat box, like a confirm to delete.
 	const cardAbove = Boolean(gutterNudge || covered || error || cut || notice);
 	const feedback = nudgesWait || reportView || cardAbove ? null : ask;
+	// A comment card that left with its ask would open the next ask as a comment.
+	useEffect(() => {
+		if (!feedback) setFeedbackOpen(false);
+	}, [Boolean(feedback)]);
 	const askedFor = useRef(null);
 	useEffect(() => {
 		if (demo || !feedback || askedFor.current === feedback.traceId) return;
@@ -1195,7 +1218,7 @@ export const Chat = (notices) => {
 		markFeedbackShown();
 	}, [feedback?.traceId]);
 	// A sheet or form the plugin draws opens with nothing sent.
-	const request = ({ text, details }, nudge) => {
+	const request = ({ text, details }, nudge, from) => {
 		if (details.fill) {
 			return fillChatBox(`${text} `, { workflow: details.workflow });
 		}
@@ -1203,8 +1226,8 @@ export const Chat = (notices) => {
 		if (details.sheet === 'commands') return setCommandsOpen(true);
 		if (details.form) return showForm(details.form);
 		if (details.storeGuide) {
-			markCalled(STORE_NUDGE);
-			return startStoreGuide(text, nudge);
+			markCalled(STORE_NUDGE, from);
+			return startStoreGuide(text, { nudge, from });
 		}
 		return submit(text, {
 			workflow: details.workflow,
@@ -1213,7 +1236,7 @@ export const Chat = (notices) => {
 		});
 	};
 	// Mid-run the card would cut the run off, so the request queues for its workflow instead.
-	const takeSuggestion = (text, details, nudge, about) => {
+	const takeSuggestion = (text, details, nudge, about, from) => {
 		if (details.tool && !useRunStore.getState().working) {
 			return showCard(text, {
 				...details,
@@ -1221,7 +1244,7 @@ export const Chat = (notices) => {
 				nudge: about,
 			});
 		}
-		return request({ text, details }, about);
+		return request({ text, details }, about, from);
 	};
 	const shownNudgeCard = () => {
 		const pick = nudged && picks[nudged.id];
@@ -1238,21 +1261,36 @@ export const Chat = (notices) => {
 		if (!card) return undefined;
 		const pick = picks[nudged.id];
 		dismissInline(nudged.id, ['gutter']);
+		typedPast.current[pick.nudge?.id ?? card.id] =
+			card === pick?.inline ? 'inline' : 'gutter';
 		return aboutNudge(pick.nudge?.id ?? card.id, card, clickSends(card), {
 			taken: false,
 		});
 	};
-	const sendFromBox = (text) => {
-		if (offered?.length) {
-			setClosedChoice(last.id);
-			return answerChoice(text, { question, options: offered });
-		}
+	const sendFromBox = async (text) => {
 		if (text.trim() !== suggested?.text) {
+			const shown = shownNudgeCard();
+			const read = shown
+				? await checkTyped(
+						{ question: cardWords(shown), options: [], kind: 'suggestion' },
+						text,
+					)
+				: null;
+			if (read === 'drop') {
+				if (shown === gutterNudge) return dismissGutter(shown);
+				return dismissNudge({ id: picks[nudged.id]?.nudge?.id ?? shown.id });
+			}
 			const nudge = typePast();
-			return submit(text, { ...routeOfFilled(text), ...(nudge && { nudge }) });
+			return submit(text, {
+				...routeOfFilled(text),
+				...(nudge && { nudge }),
+				...(read === 'card' && { onCard: true }),
+				...(read === 'other' && { past: true }),
+			});
 		}
 		const id = picked.nudge?.id ?? suggested.id;
-		markCalled(id);
+		const from = picked.placeholder ? 'placeholder' : 'welcome';
+		markCalled(id, from);
 		return takeSuggestion(
 			suggested.text,
 			suggested.details,
@@ -1260,12 +1298,13 @@ export const Chat = (notices) => {
 			aboutNudge(id, shownNudgeCard() ?? suggested, suggested.text, {
 				workflow: suggested.details.workflow,
 			}),
+			from,
 		);
 	};
 	// The card's request goes as the user's, run here when the plugin can, else to the agent.
 	const runAction = (pick, suggestion, messageId) => {
 		const id = pick?.nudge?.id ?? suggestion.id;
-		markCalled(id);
+		markCalled(id, 'inline');
 		clearParts(messageId, 'inline', 'placeholder');
 		if (suggestion.details.url) {
 			window.open(suggestion.details.url, '_blank', 'noopener');
@@ -1282,15 +1321,15 @@ export const Chat = (notices) => {
 				nudge: about,
 			});
 		}
-		request(suggestion, about);
+		request(suggestion, about, 'inline');
 		box.current?.focus();
 	};
-	const actOn = (nudge, messageId = nudged.id) => {
-		markCalled(nudge.id);
+	const actOn = (nudge, messageId = nudged.id, from = 'inline') => {
+		markCalled(nudge.id, from);
 		clearParts(messageId, nudge.slot);
 		if (nudge.type !== 'request' && nudge.type !== 'task') return;
 		const id = picks[messageId]?.nudge?.id ?? nudge.id;
-		request(nudge, aboutNudge(id, nudge, nudge.text));
+		request(nudge, aboutNudge(id, nudge, nudge.text), from);
 		box.current?.focus();
 	};
 	// Either answer counts as reviewing it, so its next cooldown starts.
@@ -1301,7 +1340,7 @@ export const Chat = (notices) => {
 		box.current?.focus();
 	};
 	const updateRefresh = (nudge, suggestion, messageId) => {
-		markCalled(nudge.id);
+		markCalled(nudge.id, 'inline');
 		const profile = PROFILE_REFRESHES.includes(nudge.id);
 		restartCooldown(nudge, {
 			alongWith: profile
@@ -1314,6 +1353,7 @@ export const Chat = (notices) => {
 		request(
 			{ text, details: suggestion.details },
 			aboutNudge(nudge.id, suggestion, text),
+			'inline',
 		);
 		box.current?.focus();
 	};
@@ -1344,7 +1384,7 @@ export const Chat = (notices) => {
 	// Taking the card above the chat box takes the same request out of the chat box too.
 	const takeGutter = (suggestion) => {
 		const id = picked.nudge?.id ?? suggestion.id;
-		markCalled(id);
+		markCalled(id, 'gutter');
 		clearParts(nudged.id, 'gutter', 'placeholder');
 		if (suggestion.details.url) {
 			window.open(suggestion.details.url, '_blank', 'noopener');
@@ -1355,6 +1395,7 @@ export const Chat = (notices) => {
 			suggestion.details,
 			picked.nudge,
 			aboutNudge(id, suggestion, suggestion.text),
+			'gutter',
 		);
 		box.current?.focus();
 	};
@@ -1376,18 +1417,24 @@ export const Chat = (notices) => {
 		box.current?.focus();
 	};
 	const actOnProactive = (messageId, data) => {
-		markCalled(data.id);
+		markCalled(data.id, 'proactive');
 		answerProactive(messageId);
 		const install = proactiveInstall(data);
 		if (!install) return;
-		takeSuggestion(install.text, install.details);
+		takeSuggestion(
+			install.text,
+			install.details,
+			undefined,
+			undefined,
+			'proactive',
+		);
 		box.current?.focus();
 	};
 	const skipSetup = (nudge, _suggestion, messageId) =>
 		dismissNudge(nudge, messageId);
 	// The item's own workflow takes it, never the Site Guide.
 	const addSetup = (nudge, suggestion, messageId) => {
-		markCalled(nudge.id);
+		markCalled(nudge.id, 'inline');
 		markAnswered(messageId);
 		// Its button is a link out, which opens on its own.
 		if (suggestion.details.url) return;
@@ -1397,6 +1444,7 @@ export const Chat = (notices) => {
 			suggestion.details,
 			nudge,
 			aboutNudge(nudge.id, suggestion, text),
+			'inline',
 		);
 		box.current?.focus();
 	};
@@ -1504,9 +1552,13 @@ export const Chat = (notices) => {
 		flushSync(dropReport);
 		box.current?.focus();
 	};
+	// Closing the comment ends the ask too, since the rating already went.
 	const dismissFeedback = () => {
 		markFeedbackAnswered();
-		useFeedbackStore.setState({ ask: null });
+		flushSync(() => {
+			setFeedbackOpen(false);
+			useFeedbackStore.setState({ ask: null });
+		});
 		box.current?.focus();
 	};
 	const rate = (rating) => {
@@ -1514,7 +1566,6 @@ export const Chat = (notices) => {
 		sendFeedback({ traceId: feedback.traceId, rating });
 		useFeedbackStore.setState({ ask: { ...feedback, rated: true, rating } });
 	};
-	// The chat box is disabled until the sheet's gone.
 	// The comment's post rewrites the rating's score, so it carries the rating again.
 	const sendComment = (comment) => {
 		sendFeedback({
@@ -1556,12 +1607,15 @@ export const Chat = (notices) => {
 	useLayoutEffect(() => {
 		if (showGutter) setGutterOnScreen(true);
 	}, [showGutter]);
+	// A form or a delete must be answered first: typed past, either is easy to miss.
+	const formOpen = forms.some(mustFinish);
+	const confirming = Boolean(gutterCard?.danger) || deleteAsked(card);
 	const boxDisabled =
 		(demo ? Boolean(update || pluginUpdate) : locked) ||
+		formOpen ||
+		confirming ||
 		dirty ||
-		showChanges ||
-		showCommands ||
-		showFeedback;
+		showChanges;
 	const siteInert = useShellStore((state) => Boolean(state.canvasTool));
 	const picker = useBlockPicker({
 		off: Boolean(demo) || liveWorking || siteInert || boxDisabled,
@@ -1596,28 +1650,6 @@ export const Chat = (notices) => {
 		if (enterSite()) event.preventDefault();
 	};
 
-	const chatChoices = (
-		<>
-			{offered?.length > 0 && (
-				<SimpleMultipleChoice
-					question={question}
-					options={offered}
-					onChoose={(option) => actions[option.action](option)}
-					onTyped={(text) => {
-						if (demo) return;
-						setClosedChoice(last.id);
-						answerChoice(text, { question, options: offered });
-					}}
-					onClose={() => {
-						if (demo) return;
-						setClosedChoice(last.id);
-						box.current?.focus();
-					}}
-					demo={Boolean(demo)}
-				/>
-			)}
-		</>
-	);
 	const chatCard = (
 		<>
 			{asksInChat && cardView && !cardView.single && (
@@ -1680,19 +1712,23 @@ export const Chat = (notices) => {
 			ref={root}
 			onKeyDown={escapeKeys}
 			onClickCapture={demo ? blockClicks : undefined}
-			// wp-admin's floating window is short, so its parts sit closer.
-			className={`flex h-full min-h-0 flex-col ${compact ? 'gap-2' : 'gap-3'}`}
+			// wp-admin's floating window is short, so its parts sit closer; a docked panel spans the gap.
+			className={`flex h-full min-h-0 flex-col gap-(--agentx-dock-gap) ${compact ? '[--agentx-dock-gap:0.5rem]' : '[--agentx-dock-gap:0.75rem]'}`}
 		>
 			{/* A sheet over the chat covers the conversation and the gutter, which stays mounted under it. */}
-			<div className="relative flex min-h-0 flex-1 flex-col">
+			<div data-agentx-dock className="relative flex min-h-0 flex-1 flex-col">
 				{/* The log hangs 12px past this on its scrollbar side, which scrolls the whole chat sideways. */}
-				<div className="relative flex min-h-0 flex-1 flex-col overflow-x-clip">
+				<div
+					data-agentx-conversation
+					className={`relative flex min-h-0 flex-1 flex-col overflow-x-clip transition-opacity motion-reduce:transition-none ${docked ? 'opacity-(--agentx-docked-dim-opacity)' : ''}`}
+				>
 					{welcome && (
 						<WelcomeBack
 							back={demo ? true : Boolean(window.extAgentXData?.welcomeBack)}
 							items={welcome}
 							onPick={(item) => {
-								request(item);
+								if (!demo) markCalled(item.id, 'welcome');
+								request(item, undefined, 'welcome');
 								box.current?.focus();
 							}}
 						/>
@@ -1702,7 +1738,10 @@ export const Chat = (notices) => {
 						messages={forLog(messages, endedShown ? ended.id : null)}
 						working={working}
 						failed={Boolean(error)}
-						status={demo?.statusText}
+						status={
+							demo?.statusText ??
+							(endedShown && working ? confirmingLine(turn) : undefined)
+						}
 						demo={Boolean(demo)}
 						floating={floating}
 						chat={root}
@@ -1712,27 +1751,19 @@ export const Chat = (notices) => {
 						waitingCard={
 							asksInChat ? { id: card.toolCallId, element: chatCard } : null
 						}
-						choices={offered?.length > 0 ? chatChoices : null}
 						onTyping={setReplyTyping}
-						planCard={Boolean(plan) || endedShown || planningShown}
+						// A plan still being written leaves the chat's status to say what plan mode does.
+						planCard={planShown}
 						footer={
 							(planShown || planningShown || endedShown || queue.text) && (
 								<>
 									{endedShown && (
-										<PlanPanel
-											title={ended.title}
-											steps={
-												working
-													? [...ended.steps, confirmingStep()]
-													: ended.steps
-											}
-										/>
+										<PlanPanel title={ended.title} steps={ended.steps} />
 									)}
 									{planningShown && (
 										<PlanPanel
 											title={livePlanning.title}
 											steps={draftSteps(livePlanning.steps)}
-											doing={livePlanning.doing}
 										/>
 									)}
 									{planShown && (
@@ -1740,6 +1771,7 @@ export const Chat = (notices) => {
 											title={plan.title}
 											steps={plan.steps}
 											adjusting={adjusting}
+											turn={turn}
 											onStop={() => !demo && stopRunningPlan()}
 										/>
 									)}
@@ -1792,7 +1824,9 @@ export const Chat = (notices) => {
 									>
 										<Nudge
 											nudge={gutterNudge}
-											onAct={() => !demo && actOn(gutterNudge)}
+											onAct={() =>
+												!demo && actOn(gutterNudge, nudged.id, 'gutter')
+											}
 											onDismiss={() => !demo && dismissGutter(gutterNudge)}
 										/>
 									</GutterItem>
@@ -1816,13 +1850,21 @@ export const Chat = (notices) => {
 										key="feedback"
 										onLeave={() => box.current?.focus()}
 									>
-										<Feedback
-											rated={feedback.rated}
-											openerRef={feedbackOpener}
-											onRate={(rating) => !demo && rate(rating)}
-											onOpen={() => !demo && setFeedbackOpen(true)}
-											onDismiss={() => !demo && dismissFeedback()}
-										/>
+										{showFeedback ? (
+											<FeedbackNote
+												demo={Boolean(demo?.feedback)}
+												onSend={(comment) => !demo && sendComment(comment)}
+												onClose={() => !demo && dismissFeedback()}
+											/>
+										) : (
+											<Feedback
+												rated={feedback.rated}
+												openerRef={feedbackOpener}
+												onRate={(rating) => !demo && rate(rating)}
+												onOpen={() => !demo && setFeedbackOpen(true)}
+												onDismiss={() => !demo && dismissFeedback()}
+											/>
+										)}
 									</GutterItem>
 								)}
 							</AnimatePresence>
@@ -2015,42 +2057,29 @@ export const Chat = (notices) => {
 							{canvasBar && <DraftNotices />}
 						</div>
 					</div>
-					<AnimatePresence>
-						{showChanges && (
-							<ChangesSheet
-								key="changes"
-								changes={demo?.changes}
-								// The chat box is disabled until the sheet's gone, and the bar may have left meanwhile.
-								onClose={() => {
-									flushSync(() => setChangesOpen(false));
-									const { changesFrom } = useShellStore.getState();
-									(changesFrom?.isConnected
-										? changesFrom
-										: (opener.current ?? box.current)
-									)?.focus();
-								}}
-							/>
-						)}
-					</AnimatePresence>
-					<AnimatePresence>
-						{guideSheet && !demo && (
-							<GuideImageSheet
-								key={`guide-${guideSheet.which}`}
-								chat={root}
-								anchor={floating}
-							/>
-						)}
-					</AnimatePresence>
 				</div>
 				<AnimatePresence>
-					{showFeedback && (
-						<FeedbackSheet
-							key="feedback"
-							demo={Boolean(demo?.feedback)}
-							onSend={(comment) => !demo && sendComment(comment)}
+					{showGuideSheet && (
+						<GuideImageSheet
+							key={`guide-${guideSheet.which}`}
+							chat={root}
+							anchor={floating}
+						/>
+					)}
+				</AnimatePresence>
+				<AnimatePresence>
+					{showChanges && (
+						<ChangesSheet
+							key="changes"
+							changes={demo?.changes}
+							// The chat box is disabled until the panel's gone, and the bar may have left meanwhile.
 							onClose={() => {
-								flushSync(() => setFeedbackOpen(false));
-								(feedbackOpener.current ?? box.current)?.focus();
+								flushSync(() => setChangesOpen(false));
+								const { changesFrom } = useShellStore.getState();
+								(changesFrom?.isConnected
+									? changesFrom
+									: (opener.current ?? box.current)
+								)?.focus();
 							}}
 						/>
 					)}
@@ -2063,8 +2092,8 @@ export const Chat = (notices) => {
 							filter={demo?.commands?.filter}
 							onPick={(card) => {
 								flushSync(() => setCommandsOpen(false));
-								markCalled(card.id);
-								request(card);
+								markCalled(card.id, 'commands');
+								request(card, undefined, 'commands');
 								box.current?.focus();
 							}}
 							onClose={() => {
@@ -2093,10 +2122,13 @@ export const Chat = (notices) => {
 						: // translators: Read out by screen readers when the user's queued message was kept because they stopped the AI Agent, its reply failed, or it asks them to pick something first.
 							__('Message not sent yet.', 'extendify-local'))}
 			</div>
-			{update && <UpdateNotice {...update} />}
-			{pluginUpdate && (
-				<PluginUpdate update={pluginUpdate} url={pluginUpdateUrl} />
-			)}
+			{/* Hidden while docked, or the panel lands on them, not the box. */}
+			<div className={docked ? 'hidden' : 'contents'}>
+				{update && <UpdateNotice {...update} />}
+				{pluginUpdate && (
+					<PluginUpdate update={pluginUpdate} url={pluginUpdateUrl} />
+				)}
+			</div>
 			<ChatBox
 				key={demo?.label}
 				draft={demo?.draft}
@@ -2110,6 +2142,18 @@ export const Chat = (notices) => {
 				// The plan's card has its own Stop.
 				onStop={planShown ? undefined : stopRun}
 				suggestion={suggested?.text}
+				hint={
+					formOpen
+						? // translators: Placeholder in the AI Agent's chat box, which is locked while a form the agent showed is still open; the user must save or close that form first.
+							__('Save or close the form to keep chatting', 'extendify-local')
+						: confirming
+							? // translators: Placeholder in the AI Agent's chat box, which is locked while the agent asks the user to confirm deleting something; the user must confirm or cancel first.
+								__(
+									'Confirm or cancel above to keep chatting',
+									'extendify-local',
+								)
+							: undefined
+				}
 				onCommands={() => !demo && setCommandsOpen(true)}
 				onTooLong={setTooLong}
 				// Typing past the ask to report answers it.
@@ -2132,6 +2176,7 @@ export const Chat = (notices) => {
 				onHideSelected={hidePart}
 				onFlashSelected={() => picker.selected && flashPart(picker.selected.id)}
 				tools={canvasBar ? <ChatRail /> : undefined}
+				docked={docked}
 			/>
 			<p className="m-0 text-center text-agentx-caption text-agentx-disclaimer-ink">
 				{__(

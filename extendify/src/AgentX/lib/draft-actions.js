@@ -8,6 +8,7 @@ import { closeGutter, useGutterStore } from '@agentx/state/gutter';
 import { dropPlaceholders } from '@agentx/state/nudges';
 import { usePlanStore } from '@agentx/state/plan';
 import { useRunStore } from '@agentx/state/run';
+import { refreshScreens } from '@agentx/state/screens';
 import { useShellStore } from '@agentx/state/shell';
 import { useEffect, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -24,12 +25,19 @@ const savedWithAutosave = async (result) => {
 	}
 };
 
-export const undoChange = async (live) => {
-	dropPlaceholders();
-	return savedWithAutosave(await undo(live));
+// A live row can be a publish or a delete, which changes the pages a menu link can name.
+const afterLive = async (live, result) => {
+	if (live) await refreshScreens();
+	return result;
 };
 
-export const redoChange = async (live) => savedWithAutosave(await redo(live));
+export const undoChange = async (live) => {
+	dropPlaceholders();
+	return afterLive(live, await savedWithAutosave(await undo(live)));
+};
+
+export const redoChange = async (live) =>
+	afterLive(live, await savedWithAutosave(await redo(live)));
 
 // Restore, not discard: a discard stops at the last Save and keeps what autosave saved.
 export const undoTo = (version, live) =>
@@ -41,7 +49,17 @@ export const useDraftRunStore = create(() => ({
 	problem: null,
 	// The tenth, twentieth and so on change set asked about since the save it counts from.
 	asked: { savedId: 0, at: 0 },
+	undid: false,
 }));
+
+// After going back, the next message may well be about something new, so the agent weighs it afresh.
+export const markUndid = () => useDraftRunStore.setState({ undid: true });
+
+export const takeUndid = () => {
+	const { undid } = useDraftRunStore.getState();
+	if (undid) useDraftRunStore.setState({ undid: false });
+	return undid;
+};
 
 const setBusy = (busy) => useDraftRunStore.setState({ busy });
 
@@ -79,6 +97,7 @@ export const runDraft = async (name, call, { onResult, onDone } = {}) => {
 			CAUGHT_UP.includes(error.code) ? shown() : Promise.reject(error),
 		);
 		onResult?.(result);
+		if (name === 'undo' || name === 'discard') markUndid();
 		if (result.refused?.length) {
 			setProblem(
 				// translators: Shown on the AI Agent's unsaved changes bar, or under the bar over the website, when part of a save was refused because the site changed outside the agent.
@@ -98,6 +117,18 @@ export const runDraft = async (name, call, { onResult, onDone } = {}) => {
 		if (error.code === 'live_changed') {
 			setBusy(null);
 			askLive(name, call, error.data?.live ?? [], { onResult, onDone });
+			return;
+		}
+		// apiFetch rethrows this only once its own nonce refresh failed, so WordPress has signed them out.
+		if (error.code === 'rest_cookie_invalid_nonce') {
+			setProblem(
+				// translators: Shown on the AI Agent's unsaved changes bar, or under the bar over the website, when WordPress signed the user out, so undo, redo or save couldn't go through.
+				__(
+					'You were signed out of WordPress. Sign in again to keep your changes.',
+					'extendify-local',
+				),
+			);
+			setBusy(null);
 			return;
 		}
 		setProblem(

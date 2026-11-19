@@ -25,6 +25,7 @@ use Extendify\Launch\Controllers\WPController;
 use Extendify\Launch\Controllers\WooCommerceController;
 use Extendify\AutoLaunch\Controllers\WPController as AutoLaunchWPController;
 use Extendify\AutoLaunch\Controllers\WooCommerceController as AutoLaunchWooCommerceController;
+use Extendify\AutoLaunch\Controllers\MasteriyoController as AutoLaunchMasteriyoController;
 
 use Extendify\Library\Controllers\SiteController;
 
@@ -37,6 +38,7 @@ use Extendify\Agent\Controllers\OptionsController as AgentOptionsController;
 use Extendify\Agent\Controllers\SiteNavigationController as AgentSiteNavigationController;
 use Extendify\Agent\Controllers\UpdateBlocksController as AgentUpdateBlocksController;
 use Extendify\AgentX\Controllers\ConversationController as AgentXConversationController;
+use Extendify\AgentX\Controllers\CourseController as AgentXCourseController;
 use Extendify\AgentX\Controllers\DesignController as AgentXDesignController;
 use Extendify\AgentX\Controllers\DraftController as AgentXDraftController;
 use Extendify\AgentX\Controllers\GuideController as AgentXGuideController;
@@ -89,6 +91,11 @@ use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation
         ApiRouter::get('/auto-launch/options', [AutoLaunchWPController::class, 'getOption']);
         ApiRouter::post('/auto-launch/save-pattern', [AutoLaunchWPController::class, 'savePattern']);
         ApiRouter::get('/auto-launch/active-plugins', [AutoLaunchWPController::class, 'getActivePlugins']);
+        ApiRouter::get(
+            '/auto-launch/post-type-archive-link',
+            [AutoLaunchWPController::class, 'getPostTypeArchiveLink']
+        );
+        ApiRouter::post('/auto-launch/store-currency', [AutoLaunchWPController::class, 'setStoreCurrency']);
         ApiRouter::get('/auto-launch/prefetch-assist-data', [AutoLaunchWPController::class, 'prefetchAssistData']);
         ApiRouter::post('/auto-launch/create-navigation', [AutoLaunchWPController::class, 'createNavigationWithMeta']);
         ApiRouter::get('/auto-launch/get-navigation', [AutoLaunchWPController::class, 'getNavigation']);
@@ -99,6 +106,14 @@ use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation
         ApiRouter::get(
             '/auto-launch/import-woocommerce',
             [AutoLaunchWooCommerceController::class, 'importTemporaryProducts']
+        );
+        ApiRouter::post(
+            '/auto-launch/import-masteriyo-courses',
+            [AutoLaunchMasteriyoController::class, 'importCourses']
+        );
+        ApiRouter::post(
+            '/auto-launch/enable-masteriyo-woo-integration',
+            [AutoLaunchMasteriyoController::class, 'enableWooIntegration']
         );
 
         // Assist.
@@ -189,8 +204,11 @@ use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation
         ApiRouter::post('/agentx/map-preview', [AgentXMapsController::class, 'preview']);
         ApiRouter::post('/agentx/trash/restore', [AgentXPageStatusController::class, 'restore']);
         ApiRouter::get('/agentx/plugins', [AgentXPluginsController::class, 'index']);
+        ApiRouter::get('/agentx/screens', [AgentXPluginsController::class, 'screens']);
         ApiRouter::post('/agentx/install-plugin', [AgentXPluginsController::class, 'install']);
         ApiRouter::post('/agentx/update-plugin', [AgentXPluginsController::class, 'update']);
+        ApiRouter::get('/agentx/course', [AgentXCourseController::class, 'show']);
+        ApiRouter::post('/agentx/course', [AgentXCourseController::class, 'update']);
 
         // Site visibility.
         ApiRouter::post('/site-visibility/publish', [SiteVisibilityController::class, 'publish']);

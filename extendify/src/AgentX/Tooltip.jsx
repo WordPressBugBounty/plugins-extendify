@@ -53,13 +53,7 @@ export const Tooltip = ({ text, keys, className = '', children }) => {
 				const rect = anchor.current?.getBoundingClientRect();
 				if (!rect) return;
 				useTooltips.setState({ open: id });
-				setShown({
-					instant,
-					rect,
-					above:
-						rect.bottom + GAP + 32 >
-						anchor.current.ownerDocument.defaultView.innerHeight,
-				});
+				setShown({ instant, rect, above: rect.top - GAP - 32 >= 0 });
 			},
 			instant ? 0 : DELAY,
 		);

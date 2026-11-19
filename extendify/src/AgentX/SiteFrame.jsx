@@ -165,7 +165,7 @@ export const SiteWorking = () => {
 						<Spinner />
 						<span>
 							{
-								// translators: Shown over the user's own website in the AI Agent while the agent is making a change the user asked for.
+								// translators: Shown over the user's own website in the AI Agent while the agent is making a change the user asked for. Keep the meaning and tone rather than translating word for word.
 								__('Working on your page…', 'extendify-local')
 							}
 						</span>

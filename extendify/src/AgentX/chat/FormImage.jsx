@@ -8,8 +8,9 @@ import { PRESS } from '@agentx/chat/styles';
 import { useGeneration } from '@agentx/lib/generation';
 import { countPick } from '@agentx/lib/image-sources';
 import { attachmentFor, uploadImage } from '@agentx/lib/site-images';
+import { useShellStore } from '@agentx/state/shell';
 import { Tooltip } from '@agentx/Tooltip';
-import { createPortal, useState } from '@wordpress/element';
+import { createPortal, useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { closeSmall, Icon } from '@wordpress/icons';
 import { AnimatePresence } from 'motion/react';
@@ -37,7 +38,10 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 		samples: [],
 		onMade: (image) => setPicked({ source: 'generate', image }),
 	});
-	const layer = anchor?.current?.parentElement ?? null;
+	const layer =
+		anchor?.current?.closest('[data-agentx-dock]') ??
+		anchor?.current?.parentElement ??
+		null;
 	const shown = Array.isArray(value) ? value[0] : null;
 	// translators: Button on the AI Agent's product form that takes the picked picture back off the product.
 	const removeLabel = __('Remove image', 'extendify-local');
@@ -58,6 +62,14 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 			setBusy(false);
 		}
 	};
+
+	// The chat reads this to dock the sheet on its box.
+	const sheetOpen = !demo && Boolean(sheet);
+	useEffect(() => {
+		if (!sheetOpen) return;
+		useShellStore.setState({ formSheet: true });
+		return () => useShellStore.setState({ formSheet: false });
+	}, [sheetOpen]);
 
 	const open = (source) => {
 		setProblem('');

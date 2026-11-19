@@ -2,10 +2,11 @@ import { __, sprintf } from '@wordpress/i18n';
 
 const KEY = 'data-agentx-key';
 const KEYED = `[${KEY}]`;
-// What a part may be besides a block: a product page's own parts, a calendar's event, a form's field.
+// What a part may be besides a block: a product's or course's own parts, a calendar's event, a form's field.
 const PARTS = [
 	'[data-extendify-block]',
 	'[data-extendify-product-part]',
+	'[data-extendify-course-part]',
 	'[data-extendify-block-type="sugar-calendar/block"] [data-eventid]',
 	'.wpforms-field[data-field-id]',
 ].join(', ');

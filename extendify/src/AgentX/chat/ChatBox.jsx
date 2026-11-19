@@ -35,6 +35,7 @@ export const ChatBox = ({
 	draft = '',
 	history = [],
 	suggestion,
+	hint,
 	onCommands,
 	onTooLong,
 	onType,
@@ -49,6 +50,7 @@ export const ChatBox = ({
 	onHideSelected,
 	onFlashSelected,
 	tools,
+	docked = false,
 }) => {
 	const [text, setText] = useState(draft);
 	// How far back in the sent messages Up has gone, 0 being what's being typed.
@@ -114,7 +116,7 @@ export const ChatBox = ({
 		<form
 			onSubmit={send}
 			onMouseDown={focusText}
-			className={`rounded-agentx-chat-box border-(length:--agentx-chat-box-border-width) border-agentx-chat-box-border bg-agentx-chat-box text-agentx-chat-box-ink shadow-(--agentx-chat-box-shadow) ${tabbedIn ? 'outline-(length:--agentx-focus-width) outline-agentx-chat-box-focus' : ''} ${disabled ? 'opacity-(--agentx-chat-box-disabled-opacity)' : ''}`}
+			className={`${docked ? 'rounded-b-agentx-chat-box' : 'rounded-agentx-chat-box'} border-(length:--agentx-chat-box-border-width) border-agentx-chat-box-border bg-agentx-chat-box text-agentx-chat-box-ink shadow-(--agentx-chat-box-shadow) ${tabbedIn ? 'outline-(length:--agentx-focus-width) outline-agentx-chat-box-focus' : ''} ${disabled ? 'opacity-(--agentx-chat-box-disabled-opacity)' : ''}`}
 		>
 			{back > 0 && (
 				<p className="m-0 px-4 pt-2 text-agentx-caption text-agentx-chat-box-history-ink">
@@ -135,6 +137,7 @@ export const ChatBox = ({
 					rows={1}
 					aria-label={__('Ask anything', 'extendify-local')}
 					placeholder={
+						hint ??
 						suggestion ??
 						// translators: Placeholder in the AI Agent's empty chat box. Typing / there opens the list of things the agent can do; keep it short.
 						__('Type / to explore capabilities', 'extendify-local')

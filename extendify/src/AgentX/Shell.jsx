@@ -23,19 +23,7 @@ import {
 } from '@agentx/Toolbar';
 import { headerFor, templateFor } from '@agentx/templates';
 import { Phone } from '@agentx/templates/Phone';
-import {
-	lazy,
-	Suspense,
-	useEffect,
-	useLayoutEffect,
-	useState,
-} from '@wordpress/element';
-
-const DemoPanel = lazy(() =>
-	import('@agentx/demo/DemoPanel').then(({ DemoPanel }) => ({
-		default: DemoPanel,
-	})),
-);
+import { useEffect, useLayoutEffect, useState } from '@wordpress/element';
 
 const Autosave = () => {
 	useAutosave();
@@ -66,7 +54,6 @@ export const Shell = ({ data }) => {
 	const bar = useShellStore((state) => state.bar);
 	const actions = useShellStore((state) => state.actions);
 	const CanvasTool = useShellStore((state) => state.canvasTool);
-	const devToolView = useShellStore((state) => state.devToolView);
 	const minimized = useShellStore((state) => state.minimized);
 	const notifications = useShellStore((state) => state.notifications);
 	const hasSlotNotification = useSlotNotification();
@@ -124,9 +111,7 @@ export const Shell = ({ data }) => {
 				bell={<NotificationBell />}
 				chatToggle={<ChatToggle />}
 				header={headerFor(header)}
-				toolbar={
-					<Toolbar devTool={data.devTool} spread={actions === 'spread'} />
-				}
+				toolbar={<Toolbar spread={actions === 'spread'} />}
 				site={
 					data.showsSite ? (
 						<SiteFrame data={data} inert={Boolean(tool)} />
@@ -152,11 +137,6 @@ export const Shell = ({ data }) => {
 				<Caught where="quick-edit" silent>
 					<QuickEdit leaveUrls={data.leaveUrls} />
 				</Caught>
-			)}
-			{data.devTool && devToolView === 'demo' && (
-				<Suspense fallback={null}>
-					<DemoPanel showsSite={data.showsSite} />
-				</Suspense>
 			)}
 		</>
 	);

@@ -39,6 +39,11 @@ class WooProductImages
             return $args;
         }
 
+        $original = self::wooCallback($args, $name);
+        if (!$original) {
+            return $args;
+        }
+
         // Woo reworking these abilities could make a blind patch reject every call.
         if (empty($args['input_schema']['oneOf']) || !is_array($args['input_schema']['oneOf'])) {
             return $args;
@@ -72,12 +77,41 @@ class WooProductImages
             'items' => ['type' => 'string'],
         ];
 
-        $original = $args['execute_callback'];
+        // A class of Woo's own would replace this callback with its own.
+        unset($args['ability_class']);
         $args['execute_callback'] = function ($input) use ($original) {
             return self::execute($original, $input);
         };
 
         return $args;
+    }
+
+    /**
+     * Woo's own way to run the ability, from the args before our patch.
+     *
+     * Since Woo 11.3 the ability is a class whose `execute_change` runs it and
+     * which refuses any field it doesn't list, so images must not reach it.
+     *
+     * @param array $args Ability registration args, unpatched.
+     * @param string $name Ability name, with namespace.
+     * @return callable|null Null when there is nothing we know how to wrap.
+     */
+    private static function wooCallback($args, $name)
+    {
+        $class = $args['ability_class'] ?? null;
+        if (!$class) {
+            $callback = $args['execute_callback'] ?? null;
+            return is_callable($callback) ? $callback : null;
+        }
+
+        if (!is_subclass_of($class, \WP_Ability::class) || !method_exists($class, 'execute_change')) {
+            return null;
+        }
+
+        unset($args['ability_class']);
+        return function ($input) use ($class, $name, $args) {
+            return (new $class($name, $args))->execute_change($input);
+        };
     }
 
     /**

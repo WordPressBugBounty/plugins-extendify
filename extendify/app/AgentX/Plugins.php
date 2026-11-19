@@ -215,7 +215,10 @@ class Plugins
 
         $data = \get_plugin_data(WP_PLUGIN_DIR . '/' . $file, false, false);
         if (!\is_plugin_active($file)) {
+            // Unless it's AJAX, TranslatePress redirects to onboarding on activation and empties this response.
+            \add_filter('wp_doing_ajax', '__return_true');
             $activated = \activate_plugin($file);
+            \remove_filter('wp_doing_ajax', '__return_true');
             if (\is_wp_error($activated)) {
                 return self::refused(
                     sprintf('%1$s could not be activated. %2$s', $data['Name'], $activated->get_error_message()),

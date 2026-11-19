@@ -50,6 +50,8 @@ class AbilityLabels
             'Add order note' => __('Add order note', 'extendify-local'),
             // translators: WooCommerce AI Agent ability — changes an order's status.
             'Update order status' => __('Update order status', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists every note on an order.
+            'Query order notes' => __('Query order notes', 'extendify-local'),
             // translators: TranslatePress AI Agent ability — adds a translation language.
             'Add a translation language' => __('Add a translation language', 'extendify-local'),
             // translators: TranslatePress AI Agent ability — sets the license key.
@@ -130,6 +132,56 @@ class AbilityLabels
             'Update Imagify settings' => __('Update Imagify settings', 'extendify-local'),
             // translators: Imagify AI Agent ability — gets the Imagify account status and quota.
             'Get Imagify account status' => __('Get Imagify account status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets a post's SEO title, description and other SEO data.
+            'Get Post SEO Data' => __('Get Post SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — updates a post's SEO title, description and other SEO data.
+            'Update Post SEO Data' => __('Update Post SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets the SEO scores of the most recently edited posts.
+            'Get SEO Scores' => __('Get SEO Scores', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets the readability scores of the most recently edited posts.
+            'Get Readability Scores' => __('Get Readability Scores', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — sets whether the site represents an organization or a person.
+            'Update Site Representation' => __('Update Site Representation', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns the generated llms.txt file on or off.
+            'Set llms.txt Status' => __('Set llms.txt Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns social media link preview tags on or off.
+            'Set Open Graph Data Status' => __('Set Open Graph Data Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns the X (formerly Twitter) link preview tags on or off.
+            'Set X Card Data Status' => __('Set X Card Data Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns the site's XML sitemap on or off.
+            'Set XML Sitemap Status' => __('Set XML Sitemap Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns the site's structured data (Schema) on or off.
+            'Set Schema Framework Status' => __('Set Schema Framework Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — turns the structured data feed for AI tools on or off.
+            'Set Schema Aggregation Endpoint Status' => __('Set Schema Aggregation Endpoint Status', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets the SEO title and description of a category or tag.
+            'Get Term SEO Data' => __('Get Term SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — updates the SEO title and description of a category or tag.
+            'Update Term SEO Data' => __('Update Term SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets SEO settings of archive pages and search results.
+            'Get SEO Settings for Archives and Special Pages' => __(
+                'Get SEO Settings for Archives and Special Pages',
+                'extendify-local'
+            ),
+            // translators: Yoast SEO AI Agent ability — updates SEO settings of archive pages and search results.
+            'Update SEO Settings for Archives and Special Pages' => __(
+                'Update SEO Settings for Archives and Special Pages',
+                'extendify-local'
+            ),
+            // translators: Yoast SEO AI Agent ability — updates a user's author details (pronouns, social profiles).
+            'Update Author Schema' => __('Update Author Schema', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — lists the online courses on the user's website.
+            'List Courses' => __('List Courses', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — gets one online course's details, like its name and price.
+            'Get Course' => __('Get Course', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — creates a new online course on the user's website.
+            'Create Course' => __('Create Course', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — changes an online course, like its name, description or price.
+            'Update Course' => __('Update Course', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — deletes an online course from the user's website.
+            'Delete Course' => __('Delete Course', 'extendify-local'),
+            // translators: Masteriyo AI Agent ability — lists the categories online courses are filed under.
+            'List Course Categories' => __('List Course Categories', 'extendify-local'),
         ];
     }
 }

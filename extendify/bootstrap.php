@@ -10,6 +10,7 @@ use Extendify\AdminPageRouter;
 use Extendify\Assist\Admin as AssistAdmin;
 use Extendify\Agent\Admin as AgentAdmin;
 use Extendify\AgentX\Admin as AgentXAdmin;
+use Extendify\AgentX\CoursePrice;
 use Extendify\AgentX\PluginFacts;
 use Extendify\AgentX\SectionEdges;
 use Extendify\AgentX\ThemeFixes;
@@ -151,6 +152,8 @@ if (!defined('EXTENDIFY_IS_THEME_EXTENDABLE')) {
         NotificationData::scheduleCache();
         // wp-cron runs with no user logged in, so the capability gate would drop this hook.
         PluginFacts::watch();
+        // An MCP client's course writes arrive before its token logs a user in.
+        CoursePrice::register();
     }
 
     // A token request carries no session and would fail the capability check.

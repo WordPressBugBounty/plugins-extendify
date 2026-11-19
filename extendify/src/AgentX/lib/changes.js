@@ -1,3 +1,4 @@
+import { ownName } from '@agentx/lib/block-names';
 import { blockName } from '@agentx/lib/versions';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
@@ -287,8 +288,20 @@ export const triedLabel = (op) =>
 			)(blockName(op.type), op)
 		: undefined;
 
-export const opLabel = (item) =>
-	(OPS[item.op] ?? OPS.text)(item.name || blockName(item.type));
+const MENU_LINKS = ['core/navigation-link', 'core/navigation-submenu'];
+
+export const opLabel = (item) => {
+	if (item.op === 'add' && MENU_LINKS.includes(item.type) && item.label) {
+		return sprintf(
+			// translators: %s is the words of a link the AI Agent added to the menu on the user's website, like Booking. One edit in the AI Agent's list of unsaved changes.
+			__('Added %s to the menu', 'extendify-local'),
+			item.label,
+		);
+	}
+	return (OPS[item.op] ?? OPS.text)(
+		ownName(item.type) || item.name || blockName(item.type),
+	);
+};
 
 export const opOnPage = (item) =>
 	sprintf(

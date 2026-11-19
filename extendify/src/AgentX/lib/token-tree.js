@@ -1559,7 +1559,8 @@ export const TOKEN_TREE = {
 					],
 				},
 				{
-					label: 'Feedback card (How is the AI Agent doing?)',
+					label:
+						'Feedback card (How is the AI Agent doing?) and its comment card',
 					tokens: [
 						{
 							token: '--color-agentx-feedback-card',
@@ -1910,16 +1911,8 @@ export const TOKEN_TREE = {
 				},
 				{
 					label:
-						'All sheets: panel (logo, icon and image sheet, Things you can ask for, History, Feedback)',
+						'Inside the panels (logo, icon and image picker, Things you can ask for); the title size and close X on every docked panel',
 					tokens: [
-						{
-							token: '--color-agentx-sheet',
-							label: 'Fill',
-						},
-						{
-							token: '--agentx-sheet-shadow',
-							label: 'Shadow',
-						},
 						{
 							token: '--color-agentx-sheet-ink',
 							label: 'Text',
@@ -1929,24 +1922,12 @@ export const TOKEN_TREE = {
 							label: 'Secondary text, headings, captions',
 						},
 						{
-							token: '--color-agentx-sheet-border',
-							label: 'Edge',
-						},
-						{
-							token: '--radius-agentx-sheet',
-							label: 'Top corners',
-						},
-						{
 							token: '--color-agentx-sheet-hover',
 							label: 'Hover fill',
 						},
 						{
 							token: '--color-agentx-sheet-line',
 							label: 'Dividers, outlines, grab handle',
-						},
-						{
-							token: '--color-agentx-sheet-scrim',
-							label: 'Over the chat while a sheet is open',
 						},
 					],
 				},
@@ -1955,7 +1936,7 @@ export const TOKEN_TREE = {
 					tokens: [
 						{
 							token: '--color-agentx-sheet-title-ink',
-							label: 'Title',
+							label: 'Title of the picker inside the image card',
 						},
 						{
 							token: '--text-agentx-sheet-title',
@@ -2096,36 +2077,57 @@ export const TOKEN_TREE = {
 					],
 				},
 				{
-					label: 'History sheet: change rows and tags',
+					label:
+						'Panels docked on the chat box (History, Things you can ask for, logo, icon and image picker)',
 					tokens: [
 						{
-							token: '--color-agentx-history-row',
-							label: 'Row fill',
+							token: '--color-agentx-docked-ink',
+							label: 'Titles, History text, Preview and Restore',
 						},
 						{
-							token: '--color-agentx-history-row-border',
-							label: 'Row border',
+							token: '--color-agentx-docked-muted',
+							label: 'Times, Undone, Saved, +N, N edits, Show older',
 						},
 						{
-							token: '--color-agentx-history-row-ink',
-							label: 'Row text and icon',
+							token: '--color-agentx-docked-border',
+							label: 'Edge',
 						},
 						{
-							token: '--color-agentx-history-icon',
-							label: 'Icon circle',
+							token: '--agentx-docked-dim-opacity',
+							label: 'The chat behind a docked panel',
+						},
+					],
+				},
+				{
+					label: 'History: rail, dots and rows',
+					tokens: [
+						{
+							token: '--color-agentx-history-rail',
+							label: 'Rail',
 						},
 						{
-							token: '--color-agentx-history-viewing',
-							label:
-								'Previewed row, Live, Undone and Viewing tags, End preview',
+							token: '--color-agentx-history-dot',
+							label: 'Dot',
 						},
 						{
-							token: '--color-agentx-history-current',
-							label: 'Current tag fill',
+							token: '--color-agentx-history-dot-current',
+							label: 'Current dot',
 						},
 						{
-							token: '--color-agentx-history-current-ink',
-							label: 'Current tag text',
+							token: '--color-agentx-history-dot-previewing',
+							label: 'Previewed dot',
+						},
+						{
+							token: '--color-agentx-history-hover',
+							label: 'Row under the pointer',
+						},
+						{
+							token: '--color-agentx-history-previewing',
+							label: 'Previewed row',
+						},
+						{
+							token: '--color-agentx-history-line',
+							label: 'Live on your site line',
 						},
 					],
 				},

@@ -13,13 +13,13 @@ import {
 	pickStyle,
 	pickUrl,
 	restyles,
-	shownPick,
 	usePreviewVersion,
 	useShownPick,
 } from '@agentx/lib/design';
 import { useSitePage } from '@agentx/lib/hooks';
 import { renderUrl } from '@agentx/lib/patch-site';
 import { useWarmOptions } from '@agentx/lib/prefetch';
+import { track } from '@agentx/lib/track';
 import { useDraftStore } from '@agentx/state/draft';
 import { useRunStore } from '@agentx/state/run';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
@@ -120,29 +120,7 @@ const LAYERS = {
 	},
 };
 
-const SWATCHES = [
-	'background',
-	'foreground',
-	'primary',
-	'secondary',
-	'tertiary',
-];
-const sameColors = (option, original) =>
-	Boolean(option.colors && original.colors) &&
-	SWATCHES.every(
-		(slug) =>
-			(option.colors[slug] ?? '').toLowerCase() ===
-			(original.colors[slug] ?? '').toLowerCase(),
-	);
-
-const Options = ({
-	layer,
-	firsts,
-	opened,
-	active,
-	onPicked,
-	optionsOf = designOptions,
-}) => {
+const Options = ({ layer, active, onPicked, optionsOf = designOptions }) => {
 	const { group, columns, tile, style, Face, onLoad, scrolls, waits } =
 		LAYERS[layer];
 	const draft = useDraftStore();
@@ -168,15 +146,7 @@ const Options = ({
 		const { version } = draft;
 		optionsOf(layer).then(
 			(got) =>
-				Promise.resolve(onLoad?.(got)).then(() => {
-					firsts.current[layer] ??= got.current;
-					opened.current[layer] ??= shownPick(
-						useDraftStore.getState(),
-						layer,
-						got,
-					);
-					setList({ ...got, version });
-				}),
+				Promise.resolve(onLoad?.(got)).then(() => setList({ ...got, version })),
 			() => setFailed(true),
 		);
 	};
@@ -188,8 +158,7 @@ const Options = ({
 		restyles(layer) ? renderUrl(urlOf(id)) : urlOf(id);
 	const warmOne = useWarmOptions(
 		Boolean(list && !locked && active),
-		() =>
-			['', ...list.options.map(({ id }) => id)].slice(0, SHOWN).map(warmUrlOf),
+		() => list.options.slice(0, SHOWN).map(({ id }) => warmUrlOf(id)),
 		{ fetched: restyles(layer) },
 	);
 
@@ -214,19 +183,7 @@ const Options = ({
 		);
 	}
 
-	const original = list && {
-		id: '',
-		// translators: The AI Agent's Site Guide option that keeps what the site has now, beside other colors, fonts or styles to try.
-		title: __('Original', 'extendify-local'),
-		...(firsts.current[layer] ?? list.current),
-	};
-	// A site saved on one of the options would show it twice.
-	const options = list && [
-		...(list.options.some((option) => sameColors(option, original))
-			? []
-			: [original]),
-		...list.options,
-	];
+	const options = list?.options;
 
 	const pick = async (id) => {
 		if (id === picked || locked) return;
@@ -235,15 +192,14 @@ const Options = ({
 		try {
 			const { colors, paint, duotone } =
 				options.find((option) => option.id === id) ?? {};
-			// Autosave may have saved a later pick, so Original names the look the tab opened on.
-			const sent = id === '' ? (opened.current[layer] ?? '') : id;
-			await pickStyle(layer, sent, {
+			await pickStyle(layer, id, {
 				preview,
 				colors,
 				paint,
 				duotone,
 				tile: id,
 			});
+			track('guide-pick', { guide: 'site', step: 'design', layer, pick: id });
 			onPicked?.(layer);
 		} catch {
 			setProblem(true);
@@ -350,6 +306,12 @@ const Animations = ({ active, onPicked }) => {
 		setProblem(false);
 		try {
 			await pickStyle('animation', pickOf(id), { preview });
+			track('guide-pick', {
+				guide: 'site',
+				step: 'design',
+				layer: 'animation',
+				pick: id,
+			});
 			onPicked?.('animation');
 		} catch {
 			setProblem(true);
@@ -357,7 +319,7 @@ const Animations = ({ active, onPicked }) => {
 	};
 
 	return (
-		<div className={`flex flex-col gap-3 overflow-y-auto ${ROWS}`}>
+		<div className={`-m-1 flex flex-col gap-3 overflow-y-auto p-1 ${ROWS}`}>
 			<fieldset
 				// translators: Screen reader name for the AI Agent's list of entrance animations to try on the site.
 				aria-label={__('Animations', 'extendify-local')}
@@ -441,9 +403,6 @@ export const DesignStep = ({
 	const id = useId();
 	const tabs = useRef({});
 	const root = useRef(null);
-	// A pick reloads the tab, and Original would show the look just tried, even after a tab switch.
-	const firsts = useRef({});
-	const opened = useRef({});
 	usePreloadFonts(root);
 	const shown = designTabs();
 	const tab = stage ?? shown[0].id;
@@ -513,8 +472,6 @@ export const DesignStep = ({
 					<Options
 						key={tab}
 						layer={tab}
-						firsts={firsts}
-						opened={opened}
 						active={active}
 						onPicked={onPicked}
 						optionsOf={optionsOf}

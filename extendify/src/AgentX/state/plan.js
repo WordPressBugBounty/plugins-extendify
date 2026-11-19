@@ -37,6 +37,7 @@ export const stepsOf = ({ steps }) =>
 			order,
 			names,
 			adds,
+			answers,
 			items,
 			form,
 			copies,
@@ -58,6 +59,7 @@ export const stepsOf = ({ steps }) =>
 			...(order && { order }),
 			...(names && { names }),
 			...(adds && { adds: true }),
+			...(answers && { answers: true }),
 			...(items && { items: true }),
 			...(form && { form }),
 			...(copies && { copies: true }),
@@ -321,6 +323,14 @@ export const lastEdit = (plan) => {
 	return part ? { step, part } : null;
 };
 
+// One place per step: following each batch of its blocks jumps the page.
+export const focusOf = (plan) => {
+	const step =
+		nextEdit(plan)?.step ??
+		plan?.steps.findLast(({ state }) => state === 'done');
+	return idOf(plan, step?.parts[0]) ?? idOf(plan, plan.part);
+};
+
 // Each edit says which ids it moved, which keeps every key on its block; a block gone drops from its step.
 export const remapParts = (moves) =>
 	usePlanStore.setState(({ plan }) => {
@@ -348,9 +358,10 @@ export const remapParts = (moves) =>
 
 const MOST_BATCH = 8;
 
-// An add, a placed form, a rewrite of items, a fixEdit, a piece's CSS or a copied look is an edit of its own, never batched.
+// An add, a placed form, a rewrite of items, a fixEdit, a piece's CSS, a copied look or an answer goes alone, never batched.
 const alone = (step) =>
 	step.adds ||
+	step.answers ||
 	step.copies ||
 	step.form ||
 	step.items ||

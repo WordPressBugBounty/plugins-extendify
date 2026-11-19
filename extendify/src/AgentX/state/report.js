@@ -5,7 +5,7 @@ import { create } from 'zustand';
 export const useReportStore = create(() => ({
 	after: null,
 	note: false,
-	// A reply that answered a tester's ERROR, which reports the chat once.
+	// Set by the toolbar's Report agent bug.
 	flagged: null,
 }));
 

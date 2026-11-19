@@ -78,6 +78,7 @@ export const getProfileShape = z.looseObject({
 	products: z.union([z.string(), z.literal(false)]),
 	appointments: z.boolean(),
 	events: z.boolean(),
+	courses: z.boolean().optional(),
 	donations: z.boolean(),
 	multilingual: z.boolean(),
 	contact: z.boolean(),
