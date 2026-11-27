@@ -1,6 +1,4 @@
 import { sectionSlug, updatePage } from '@auto-launch/functions/pages';
-import { alreadyActive } from '@auto-launch/functions/plugins';
-import { getOption, getPageById } from '@auto-launch/functions/wp';
 import { AI_HOST } from '@constants';
 import { reqDataBasics } from '@shared/lib/data';
 import { getBlockContent, parse } from '@wordpress/blocks';
@@ -144,7 +142,7 @@ export const updateSinglePageLinksToSections = async (
 ) => {
 	let homePageContent = wpPages?.[0]?.content?.raw;
 	if (!homePageContent) return { wpPages, headerCode, extrasPartContent };
-	const { objective, activePlugins, landingPageCTALink } = options;
+	const { objective, pluginPageSlugs, landingPageCTALink } = options;
 	const rewriteHref = (code, replacement) =>
 		code != null
 			? code.replaceAll(/href="(#extendify-[\w|-]+)"/gi, replacement)
@@ -192,24 +190,7 @@ export const updateSinglePageLinksToSections = async (
 			?.map((page) => page.slug)
 			?.filter(Boolean) ?? [];
 
-	// get the active plugins
-	const pluginPages = [];
-
-	// check if woocommerce is active, if so we add it to the list of pages
-	if (alreadyActive(activePlugins, 'woocommerce')) {
-		const page = await getPageById(
-			await getOption('woocommerce_shop_page_id'),
-		).catch(() => null);
-
-		page?.slug && pluginPages.push(page.slug);
-	}
-
-	// check if events calendar is active, if so we add it to the list of pages
-	if (alreadyActive(activePlugins, 'the-events-calendar')) {
-		pluginPages.push('events');
-	}
-
-	const allAvailablePages = (sectionSlugs ?? []).concat(pluginPages);
+	const allAvailablePages = (sectionSlugs ?? []).concat(pluginPageSlugs);
 	if (!allAvailablePages.length) {
 		wpPages[0] = updatePage({
 			id: wpPages[0].id,
@@ -245,7 +226,7 @@ export const updateSinglePageLinksToSections = async (
 
 		if (!slug) return content;
 
-		const newLink = pluginPages.concat(createdPages).includes(slug)
+		const newLink = pluginPageSlugs.concat(createdPages).includes(slug)
 			? `"${homeUrl}/${slug}"`
 			: `"${homeUrl}/#${slug}"`;
 

@@ -210,11 +210,12 @@ const showTabIcon = (url) => {
 	for (const link of links) link.href = url;
 };
 
-export const saveImage = async (which, image) => {
+export const saveImage = async (which, image, { waitForFrame = true } = {}) => {
 	const setting = IMAGE_SETTING[which];
 	const { [setting]: before } = await apiFetch({
 		path: `/wp/v2/settings?_fields=${setting}`,
 	});
+	const was = mediaById(before);
 	await apiFetch({
 		path: '/wp/v2/settings',
 		method: 'POST',
@@ -229,10 +230,11 @@ export const saveImage = async (which, image) => {
 		[which]: image && { url: image.thumb ?? image.url, name: image.name },
 	});
 	if (which === 'icon' && image?.url) showTabIcon(image.url);
-	await showSaved();
-	const was = await mediaById(before);
+	const shown = showSaved();
+	if (waitForFrame) await shown;
+	else shown.catch(() => {});
 	const short = (picked) => picked && { id: picked.id, url: picked.url };
-	return { target: which, before: short(was), after: short(image) };
+	return { target: which, before: short(await was), after: short(image) };
 };
 
 // A site icon must be square, so any other image is cut to its centered square first.

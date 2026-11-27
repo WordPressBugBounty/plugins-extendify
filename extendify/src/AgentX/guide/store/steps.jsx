@@ -31,6 +31,7 @@ import {
 	saveTax,
 	setStoreOpen,
 } from '@agentx/lib/store-guide';
+import { track } from '@agentx/lib/track';
 import { useGuideStore } from '@agentx/state/guide';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
@@ -649,6 +650,12 @@ const Online = ({ gateway, installed, onInstalled }) => {
 				refresh: false,
 			});
 			setState('done');
+			track('guide-pick', {
+				guide: 'store',
+				step: 'payments',
+				layer: 'online',
+				pick: gateway.id,
+			});
 			onInstalled();
 		} catch {
 			setState('failed');
@@ -934,6 +941,29 @@ const OpenStep = () => {
 	);
 };
 
+// Ids only: the ways to pay switched on and whether tax is charged, never an address or a rate.
+const payPicks = async (values) => {
+	await savePayments(values);
+	for (const { id } of OFFLINE) {
+		if (!values.offline[id] || values.was[id]) continue;
+		track('guide-pick', {
+			guide: 'store',
+			step: 'payments',
+			layer: 'offline',
+			pick: id,
+		});
+	}
+};
+
+const taxPick = async (values) => {
+	await saveTax(values);
+	track('guide-pick', {
+		guide: 'store',
+		step: 'tax',
+		pick: values.charges ? 'charges-tax' : 'no-tax',
+	});
+};
+
 const nextLabel = () =>
 	// translators: Button that finishes a step of the AI Agent's store setup guide and moves on to the next one.
 	__('Next', 'extendify-local');
@@ -979,7 +1009,7 @@ export const STORE_STEPS = [
 			return { ...payments, was: payments.offline };
 		},
 		action: nextLabel,
-		finish: savePayments,
+		finish: payPicks,
 	},
 	{
 		id: 'tax',
@@ -992,7 +1022,7 @@ export const STORE_STEPS = [
 		Tool: TaxStep,
 		load: loadTax,
 		action: nextLabel,
-		finish: saveTax,
+		finish: taxPick,
 	},
 	{
 		id: 'shipping',

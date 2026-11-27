@@ -31,6 +31,11 @@ class PluginInstaller
         require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
         require_once ABSPATH . 'wp-admin/includes/class-language-pack-upgrader.php';
 
+        // install() fails with folder_exists on an installed but inactive plugin.
+        if (file_exists(WP_PLUGIN_DIR . '/' . $fallbackPath)) {
+            return activate_plugin($fallbackPath);
+        }
+
         // Retrieve the details of the plugin based on the slug.
         $api = plugins_api(
             'plugin_information',
@@ -50,8 +55,25 @@ class PluginInstaller
         $skin     = new \WP_Ajax_Upgrader_Skin();
         $upgrader = new \Plugin_Upgrader($skin);
 
-        $upgrader->install($api->download_link);
+        $bufferLevel = ob_get_level();
+        $result = $upgrader->install($api->download_link);
+        // A failed install leaves the skin's header output buffer open.
+        while (ob_get_level() > $bufferLevel) {
+            ob_end_clean();
+        }
+        if (is_wp_error($result)) {
+            return $result;
+        }
+
+        // install() returns null when core rejects a package; the error is only on the skin.
+        if ($skin->get_errors()->has_errors()) {
+            return $skin->get_errors();
+        }
+
         $file = $upgrader->plugin_info();
+        if (!$file) {
+            return new \WP_Error('plugin_install_failed', 'The plugin was not installed.');
+        }
 
         if (AutoUpdate::isEnabled()) {
             AutoUpdate::enableAutoUpdateForPlugin($file);
@@ -68,6 +90,6 @@ class PluginInstaller
         }
 
         // Activate the plugin.
-        return activate_plugin($file ? $file : $fallbackPath);
+        return activate_plugin($file);
     }
 }

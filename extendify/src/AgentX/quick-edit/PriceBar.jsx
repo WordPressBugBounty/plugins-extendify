@@ -41,28 +41,40 @@ export const decimalOf = (typed) => {
 	return cents ? `${whole || '0'}.${cents[1]}` : whole;
 };
 
-const PriceField = ({ label, value, onChange, symbol, field }) => (
-	<label className="flex items-center gap-1.5 text-agentx-quick-edit">
-		<span className="shrink-0 text-agentx-quick-edit-label">{label}</span>
-		<span className="relative flex items-center">
-			{symbol && (
-				<span
-					aria-hidden="true"
-					className="pointer-events-none absolute left-2 text-agentx-quick-edit-label"
-				>
-					{symbol}
-				</span>
-			)}
-			<input
-				ref={field}
-				value={value}
-				inputMode="decimal"
-				onChange={(event) => onChange(event.target.value)}
-				className={`${FIELD} w-24 ${symbol ? 'pl-5' : ''}`}
-			/>
+const PriceField = ({ label, value, onChange, symbol, after, field }) => {
+	const shown = symbol && (
+		<span aria-hidden="true" className="shrink-0 text-agentx-quick-edit-label">
+			{symbol}
 		</span>
-	</label>
-);
+	);
+	return (
+		<label className="flex items-center gap-1.5 text-agentx-quick-edit">
+			<span className="shrink-0 text-agentx-quick-edit-label">{label}</span>
+			<span
+				className={`${FIELD} flex items-center gap-1 focus-within:border-agentx-quick-edit-field-focus`}
+			>
+				{!after && shown}
+				<input
+					ref={field}
+					value={value}
+					inputMode="decimal"
+					onChange={(event) => onChange(event.target.value)}
+					className="h-full w-20 min-w-0 border-0 bg-transparent p-0 text-agentx-quick-edit text-agentx-quick-edit-field-ink shadow-none outline-none"
+				/>
+				{after && shown}
+			</span>
+		</label>
+	);
+};
+
+// Woo orders the symbol and amount by the store's currency position.
+const pageCurrency = (block) => {
+	const symbol = block.querySelector('.woocommerce-Price-currencySymbol');
+	return {
+		symbol: symbol?.textContent.trim() ?? '',
+		after: Boolean(symbol) && !symbol.nextSibling?.textContent.trim(),
+	};
+};
 
 export const PriceBar = ({
 	target,
@@ -80,14 +92,10 @@ export const PriceBar = ({
 	const [regular, setRegular] = useState('');
 	const [sale, setSale] = useState('');
 	const [problem, setProblem] = useState(failed);
-	const [shown] = useState(
-		() =>
-			block
-				.querySelector('.woocommerce-Price-currencySymbol')
-				?.textContent.trim() ?? '',
-	);
+	const [shown] = useState(() => pageCurrency(block));
 	// A free course shows no symbol on the page.
-	const symbol = was?.currency_symbol ?? shown;
+	const symbol = was?.currency_symbol ?? shown.symbol;
+	const after = was?.currency_position?.startsWith('right') ?? shown.after;
 	const own = source.own(was);
 	changed.current = () =>
 		own &&
@@ -215,6 +223,7 @@ export const PriceBar = ({
 							value={regular}
 							onChange={setRegular}
 							symbol={symbol}
+							after={after}
 						/>
 						<PriceField
 							// translators: Label of the field in Quick Edit for the sale price of a product or online course; left empty, it isn't on sale.
@@ -222,6 +231,7 @@ export const PriceBar = ({
 							value={sale}
 							onChange={setSale}
 							symbol={symbol}
+							after={after}
 						/>
 					</>
 				)}

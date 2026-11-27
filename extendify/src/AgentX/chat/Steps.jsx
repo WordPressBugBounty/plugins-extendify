@@ -66,7 +66,7 @@ const Step = ({ step, labels }) => {
 		return (
 			<li className="flex items-center gap-2 text-agentx-steps">
 				<Mark failed={failed} />
-				{label}
+				<span>{label}</span>
 			</li>
 		);
 	}
@@ -94,7 +94,7 @@ const Step = ({ step, labels }) => {
 						className="shrink-0 fill-agentx-steps p-px"
 					/>
 				)}
-				{label}
+				<span>{label}</span>
 				<Chevron open={open} className="fill-agentx-steps" />
 			</button>
 			{open && <View part={step} />}
@@ -202,11 +202,14 @@ export const Steps = ({ steps: parts, labels, working, status, folds }) => {
 						<StatusLine text={doing} as="span" className="" />
 					</>
 				) : (
-					sprintf(
-						// translators: %d is how many steps the AI Agent took, like reading the site, before its reply. A button that shows or hides the list of steps.
-						_n('%d step', '%d steps', count, 'extendify-local'),
-						count,
-					)
+					// Browser page translation swaps bare text nodes, and React then crashes removing them.
+					<span>
+						{sprintf(
+							// translators: %d is how many steps the AI Agent took, like reading the site, before its reply. A button that shows or hides the list of steps.
+							_n('%d step', '%d steps', count, 'extendify-local'),
+							count,
+						)}
+					</span>
 				)}
 				<Chevron
 					open={open}

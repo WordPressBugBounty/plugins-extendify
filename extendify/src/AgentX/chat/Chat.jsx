@@ -169,6 +169,7 @@ import { useFeedbackStore } from '@agentx/state/feedback';
 import {
 	editForm,
 	minimizeForm,
+	mustFinish,
 	restoreForm,
 	useFormsStore,
 } from '@agentx/state/forms';
@@ -246,10 +247,6 @@ import {
 
 // Gutter tools that ask a question, which show in the chat; the confirms stay in the gutter.
 const ASKS_IN_CHAT = ['choose-page', 'choose-many', 'media-upload'];
-
-// Gone unseen, a form that saves to the site looks done, and one typed in loses their words.
-const mustFinish = ({ tool, edits = {} }) =>
-	tool !== 'ask-form' || Object.keys(edits).length > 0;
 
 const deleteAsked = (card) => {
 	const name = card && abilityOf(getToolName(card));
@@ -1610,10 +1607,10 @@ export const Chat = (notices) => {
 	// A form or a delete must be answered first: typed past, either is easy to miss.
 	const formOpen = forms.some(mustFinish);
 	const confirming = Boolean(gutterCard?.danger) || deleteAsked(card);
+	const boxLocked = formOpen || confirming;
 	const boxDisabled =
 		(demo ? Boolean(update || pluginUpdate) : locked) ||
-		formOpen ||
-		confirming ||
+		boxLocked ||
 		dirty ||
 		showChanges;
 	const siteInert = useShellStore((state) => Boolean(state.canvasTool));
@@ -1778,8 +1775,8 @@ export const Chat = (notices) => {
 									{queue.text && (
 										<QueuedMessage
 											text={queue.text}
-											// Sending it would skip a gutter tool that's mid-pick.
-											disabled={dirty}
+											// Sending it would skip a gutter tool that's mid-pick, or go past what the chat box waits on.
+											disabled={dirty || boxLocked}
 											onSend={thenFocusBox(sendNow)}
 											onDelete={deleteQueued}
 											onLeave={() => box.current?.focus()}

@@ -30,6 +30,10 @@ const changed = (id, change) =>
 export const formFor = (call) =>
 	useFormsStore.getState().forms.find((form) => form.call === call);
 
+// Gone unseen, a form that saves to the site looks done, and one typed in loses their words.
+export const mustFinish = ({ tool, edits = {} }) =>
+	tool !== 'ask-form' || Object.keys(edits).length > 0;
+
 // True when the one open form for the call's tool and record took its values instead.
 export const openForm = (form, answered) => {
 	const { forms } = useFormsStore.getState();

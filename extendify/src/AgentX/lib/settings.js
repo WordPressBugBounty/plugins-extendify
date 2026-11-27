@@ -27,7 +27,11 @@ export const showSaved = () =>
 	});
 
 // Saved live, since a setting change skips the draft.
-export const saveSetting = async (setting, value) => {
+export const saveSetting = async (
+	setting,
+	value,
+	{ waitForFrame = true } = {},
+) => {
 	const saved = await apiFetch({
 		path: '/extendify/v1/agentx/setting',
 		method: 'POST',
@@ -44,6 +48,9 @@ export const saveSetting = async (setting, value) => {
 		// The server put the change in the history; this brings the row and Undo.
 		await check().catch(() => {});
 	}
-	await showSaved();
+	const shown = showSaved();
+	// A card closes on its answer, and the reload takes two page loads.
+	if (waitForFrame) await shown;
+	else shown.catch(() => {});
 	return saved;
 };

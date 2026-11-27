@@ -34,7 +34,7 @@ class WPForms
     public static function create($code, $template, $newCode)
     {
         // Currently we only support the simple template.
-        if ($template !== 'simple' || !preg_match('/wp:wpforms/m', $newCode)) {
+        if ($template !== 'simple' || !has_block('wpforms/form-selector', $newCode)) {
             return $code;
         }
 

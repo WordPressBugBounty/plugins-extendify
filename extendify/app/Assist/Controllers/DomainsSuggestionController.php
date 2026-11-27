@@ -141,6 +141,19 @@ class DomainsSuggestionController
     }
 
     /**
+     * Fetch the suggestions and store them as the site's domain list.
+     *
+     * @return array
+     */
+    public static function refreshCache()
+    {
+        $domains = Sanitizer::sanitizeArray(self::fetchDomainSuggestions()->get_data());
+        // An empty list expires so a site that gets a profile later, or an API that recovers, is asked again.
+        \set_transient('extendify_domains', $domains, empty($domains) ? (12 * HOUR_IN_SECONDS) : 0);
+        return $domains;
+    }
+
+    /**
      * Delete the cache for the domains suggestions.
      *
      * @return \WP_REST_Response

@@ -100,20 +100,43 @@ class Tree
             $opening = $end === false ? $markup : substr($markup, 0, $end);
             $closing = $end === false ? '' : substr($markup, $end);
         }
+        $glues = [];
+        $own = [];
+        foreach (array_slice($slots, 1, null, true) as $at => $slot) {
+            $text = implode('', array_slice($content, $slots[$at - 1] + 1, $slot - $slots[$at - 1] - 1));
+            if (trim($text) === '') {
+                $glues[] = $text;
+                continue;
+            }
+
+            // AutoLaunch writes a header block after its group's closing tag, which as spacing repeats or drops.
+            $own[$at] = $text;
+        }
+
         // The whitespace the parent kept between its blocks, so a reorder keeps the markup's shape.
-        $glue = count($slots) > 1
-            ? implode('', array_slice($content, $slots[0] + 1, $slots[1] - $slots[0] - 1))
-            : "\n\n";
+        $glue = $glues ? $glues[0] : "\n\n";
+        $old = $holder['innerBlocks'];
         $rebuilt = [$opening];
-        foreach (array_keys($children) as $index) {
+        foreach (array_values($children) as $index => $child) {
+            $was = array_search($child, $old, true);
+            $markup = '';
+            foreach ($own as $at => $text) {
+                if ($was !== false && $at <= $was) {
+                    $markup .= $text;
+                    unset($own[$at]);
+                }
+            }
+
             if ($index > 0) {
-                $rebuilt[] = $glue;
+                $rebuilt[] = $markup !== '' ? $markup : $glue;
+            } elseif ($markup !== '') {
+                $rebuilt[0] .= $markup;
             }
 
             $rebuilt[] = null;
         }
 
-        $rebuilt[] = $closing;
+        $rebuilt[] = implode('', $own) . $closing;
         $holder['innerBlocks'] = array_values($children);
         $holder['innerContent'] = $rebuilt;
         $holder['innerHTML'] = implode('', array_filter($rebuilt, 'is_string'));

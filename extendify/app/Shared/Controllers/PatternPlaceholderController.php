@@ -59,9 +59,13 @@ class PatternPlaceholderController
                 if (is_wp_error($code)) {
                     // The caller renders whatever is in code, so leaving it is the fallback.
                     $pattern['pluginDependencyFailed'] = true;
+                    // Core's generic message hides the reason, like a required PHP version, in the error data.
+                    $data = $code->get_error_data();
                     $pattern['pluginDependencyError'] = [
                         'code' => $code->get_error_code(),
-                        'message' => $code->get_error_message(),
+                        'message' => is_string($data)
+                            ? trim($code->get_error_message() . ' ' . $data)
+                            : $code->get_error_message(),
                     ];
                     return $pattern;
                 }

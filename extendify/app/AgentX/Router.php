@@ -44,8 +44,9 @@ class Router
         $inEditor = array_intersect(self::EDITOR_PARAMS, array_keys($request['query']));
         $fetched = $request['dest'] === 'empty' && isset($request['query'][self::FRAME_FETCH]);
         $inFrame = ($request['dest'] === 'iframe' || $fetched) && $request['site'] === 'same-origin';
-        // A draft shown in the frame, or one the agent opened, is the agent's page, not WordPress's preview.
-        $context = $inFrame || isset($request['query'][PageStatus::PREVIEW_PARAM])
+        // WordPress marks a draft an editor opens as a preview; only its Preview button sends ?preview.
+        $previewed = isset($request['query']['preview']) && !isset($request['query'][PageStatus::PREVIEW_PARAM]);
+        $context = $inFrame || !$previewed
             ? array_diff($request['context'], ['preview'])
             : $request['context'];
         // A form sent from the frame's page, like Add to cart, answers in the frame.

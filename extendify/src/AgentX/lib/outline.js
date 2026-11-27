@@ -138,16 +138,14 @@ const inView = (sections, view) => {
 	const middle = view / 2;
 	const away = ({ top, bottom }) => Math.max(0, top - middle, middle - bottom);
 	const whole = ({ top, bottom }) => top >= 0 && bottom <= view;
-	const [center] = placed.toSorted((a, b) => away(a) - away(b));
+	const [center] = [...placed].sort((a, b) => away(a) - away(b));
 	if (!center) return [];
 	if (whole(center)) return [center.section];
 	const [next] = placed
 		.filter(
 			(box) => box !== center && (whole(box) || box.shown >= view * SLIVER),
 		)
-		.toSorted(
-			(a, b) => Number(whole(b)) - Number(whole(a)) || b.shown - a.shown,
-		);
+		.sort((a, b) => Number(whole(b)) - Number(whole(a)) || b.shown - a.shown);
 	return next ? [center.section, next.section] : [center.section];
 };
 

@@ -41,6 +41,7 @@ import {
 	dropForm,
 	formFor,
 	minimizeForms,
+	mustFinish,
 	openForm,
 	refillForms,
 	restoreForm,
@@ -281,6 +282,11 @@ const planChanged = (message) => {
 	);
 };
 
+const onTheirWay = new Set();
+const sentBack = new Set();
+const answerOf = (part) =>
+	`${part.toolCallId}:${JSON.stringify(part.output ?? part.errorText ?? null)}`;
+
 // Only results the agent reads go back; another model call would only repeat the rest.
 // A skipped card's typed message goes instead, as does a Send now waiting on a tool.
 export const goesOn = ({ messages }) => {
@@ -303,9 +309,27 @@ export const goesOn = ({ messages }) => {
 	if (tools.some((part) => part.output?.skipped)) return false;
 	return (
 		tools.some(
-			(part) => readsBack(getToolName(part), part.output) || unmade(part),
+			(part) =>
+				(readsBack(getToolName(part), part.output) || unmade(part)) &&
+				// A reply that added nothing leaves the answer as it was, and it would go back forever.
+				!sentBack.has(answerOf(part)),
 		) && lastAssistantMessageIsCompleteWithToolCalls({ messages })
 	);
+};
+
+// goesOn also answers whether a run goes on, so only a real send records.
+export const sendsOn = ({ messages }) => {
+	if (!goesOn({ messages })) return false;
+	for (const part of lastStepOf(messages.at(-1)).filter(isToolUIPart)) {
+		onTheirWay.add(answerOf(part));
+	}
+	return true;
+};
+
+// Until its reply is in, the run still goes on, or a queued message is sent first.
+export const repliedTo = () => {
+	for (const answer of onTheirWay) sentBack.add(answer);
+	onTheirWay.clear();
 };
 
 const metadataOf = (call, messages) =>
@@ -627,9 +651,10 @@ export const conversation = new Chat({
 		if (runsHere(toolCall.toolName)) runHere(toolCall);
 		else drawForm(toolCall);
 	},
-	sendAutomaticallyWhen: goesOn,
+	sendAutomaticallyWhen: sendsOn,
 	// Otherwise a reply that failed or was stopped before any text stays as an empty answer.
 	onFinish: ({ message, isError, isAbort }) => {
+		repliedTo();
 		if (!isError && !isAbort) return;
 		// The step stands as the reply, and the user never sees the wrap-up fail.
 		if (isError && wrappedUp.has(message.id)) {
@@ -1780,9 +1805,10 @@ const sendTyped = async (
 	} = {},
 ) => {
 	const plain = !workflow && !sentForm && !task && !again && !hidden;
+	// A saving pick already answered its card; checked against it, the words go alone.
 	const open =
 		answers ??
-		(plain && !context && !typing
+		(plain && !context && !typing && !answering
 			? (askingCard() ?? cardsTypedPast(conversation.messages)[0])
 			: null);
 	const read = open && !answers ? await readOver(open, text) : null;
@@ -2215,7 +2241,8 @@ export const sendQueued = () => {
 	const userCall =
 		stopped ||
 		conversation.status === 'error' ||
-		waitsOnUser(conversation.messages);
+		waitsOnUser(conversation.messages) ||
+		formsStillOpen(conversation.messages).some(mustFinish);
 	// The queued message waits for the agent's reply to the failure.
 	if (unread.length && !userCall && !typing) return addStep(...unread.shift());
 	// A send still on its way goes first, and this waits for its reply.

@@ -13,6 +13,7 @@ use Extendify\Agent\Controllers\TourController;
 use Extendify\Config;
 use Extendify\Constants;
 use Extendify\Mcp\Profile as McpProfile;
+use Extendify\Shared\Services\Cron;
 use Extendify\Shared\Services\Escaper;
 use Extendify\Shared\Services\HttpClient;
 use Extendify\Shared\Services\WooProductImages;
@@ -495,7 +496,7 @@ class Admin
             if (!\wp_next_scheduled('extendify_agent_suggestions_refresh', [$locale])) {
                 \wp_schedule_single_event(time(), 'extendify_agent_suggestions_refresh', [$locale]);
                 if (\is_admin()) {
-                    \spawn_cron();
+                    Cron::spawn();
                 }
             }
         }

@@ -627,7 +627,9 @@ export const useCreateSite = () => {
 								customPages,
 								{
 									objective,
-									activePlugins,
+									pluginPageSlugs: pluginPages
+										.filter((page) => !isBlogPage(page))
+										.map(({ slug }) => slug),
 									landingPageCTALink: siteProfile.landingPageCTALink,
 								},
 								headerCode,

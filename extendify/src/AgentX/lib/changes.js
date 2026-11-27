@@ -526,7 +526,7 @@ export const changesSinceSave = ({ versions, current }) => {
 		rows: versions
 			.slice(from)
 			.filter(({ undone, saved, dropped }) => !dropped && (!undone || saved))
-			.toReversed(),
+			.reverse(),
 		// The version the last save left live, or 0 for before the first one.
 		savedId: saved >= 0 ? versions[saved].id : 0,
 		// A dropped version changed nothing, so the site shows the one before it.
@@ -541,7 +541,7 @@ export const historyOf = (draft) => ({
 	...changesSinceSave(draft),
 	rows: draft.versions
 		.filter(({ undone, saved, dropped }) => !dropped && (!undone || saved))
-		.toReversed(),
+		.reverse(),
 });
 
 // Changes to one thing in a row, like color schemes or one button's color, stack as one deck.

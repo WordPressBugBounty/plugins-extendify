@@ -305,6 +305,8 @@ class Admin
         }
 
         self::noCache(self::vary($this->view, $request['query']));
+        // An in-page swap fetches the normal view, whose missing styles WordPress then disables.
+        \wp_interactivity_config('core/router', ['clientNavigationDisabled' => true]);
         if ($this->view === 'frame') {
             $query = $request['query'];
             $preview = (bool) array_intersect_key($query, array_flip(self::PREVIEW_PARAMS));
@@ -630,6 +632,8 @@ class Admin
                     Router::OPEN_PARAMS
                 ),
                 'showsSite' => $this->view !== 'warning',
+                // Written without the open cookie, so the shell asks for it once it shows.
+                'prerendered' => $this->view === 'prerender',
                 'variations' => StyleVariations::all(),
                 // The site may have changed in wp-admin while the agent was closed.
                 'draft' => Draft::run(null),

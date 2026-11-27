@@ -1119,6 +1119,11 @@ class Handlers
             $fields[self::SITE_SETTINGS[$name]] = $value;
         }
 
+        // Core keeps the old language for en_US, which has no file; English is an empty locale.
+        if (($fields['language'] ?? null) === 'en_US') {
+            $fields['language'] = '';
+        }
+
         $response = Guard::permitting(self::SITE_OPTIONS, function () use ($fields) {
             return self::request('POST', 'wp/v2/settings', $fields);
         });
@@ -1136,6 +1141,7 @@ class Handlers
         // Core stores the name and tagline escaped.
         $answer['title'] = self::title($answer['title']);
         $answer['tagline'] = self::title($answer['tagline']);
+        $answer['language'] = $answer['language'] ?: 'en_US';
 
         return $answer;
     }

@@ -11,7 +11,6 @@ defined('ABSPATH') || die('No direct access.');
 use Extendify\AgentX\Guide;
 use Extendify\AgentX\StoreGuide;
 use Extendify\Assist\Controllers\DomainsSuggestionController;
-use Extendify\Shared\Services\Sanitizer;
 
 /**
  * Saves the Site Guide's progress from the agent.
@@ -44,9 +43,8 @@ class GuideController
     public static function domains()
     {
         $domains = \get_transient('extendify_domains');
-        if (empty($domains)) {
-            $domains = Sanitizer::sanitizeArray(DomainsSuggestionController::fetchDomainSuggestions()->get_data());
-            \set_transient('extendify_domains', $domains);
+        if ($domains === false) {
+            $domains = DomainsSuggestionController::refreshCache();
         }
 
         return new \WP_REST_Response(['domains' => is_array($domains) ? array_values($domains) : []]);

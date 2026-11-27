@@ -39,7 +39,8 @@ export const CARDS = {
 		failedText:
 			// translators: Shown on the AI Agent's card of suggested site titles or taglines when saving the user's pick failed.
 			__("Couldn't save it. Please try again.", 'extendify-local'),
-		answer: (value) => saveSetting(input.setting, value),
+		answer: (value) =>
+			saveSetting(input.setting, value, { waitForFrame: false }),
 	}),
 	'ask-question': (part) => ({
 		question: part.input.question,

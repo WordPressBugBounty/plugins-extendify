@@ -266,8 +266,7 @@ class Guard
             return true;
         }
 
-        // Core writes these as it registers a user, publishes a post or renders a calendar; WPForms, WooCommerce,
-        // WP Super Cache, SimplyBook and Avada as they save a form, product or post. Refusing one fails that save.
+        // Core and other plugins write these mid-save; refusing one fails a save that already landed.
         $caches = [
             'user_count',
             'fresh_site',
@@ -280,6 +279,9 @@ class Guard
             'simplybook_tasks',
             'simplybook_notices',
             'fusion_dynamic_css_ids',
+            'tribe_last_updated_option',
+            'tribe_last_save_post',
+            'tribe_last_generate_rewrite_rules',
         ];
         if (in_array($option, $caches, true)) {
             return true;
@@ -292,6 +294,11 @@ class Guard
 
         // Imagify queues an upload's optimization here, and the queue runs only Imagify's own optimizer.
         if (strpos($option, 'imagify_optimize_media_batch_') === 0) {
+            return true;
+        }
+
+        // WordPress 7.2 rebuilds this when the language changes, from registered rules only; it grants nothing.
+        if ($option === 'rewrite_rules') {
             return true;
         }
 

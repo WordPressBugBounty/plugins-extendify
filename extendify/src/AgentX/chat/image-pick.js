@@ -60,7 +60,7 @@ const saveTo = async (which, block, image, confirmed, place) => {
 		if (result.refused) throw { reason: 'refused' };
 		return result;
 	}
-	if (!block) return saveImage(which, image);
+	if (!block) return saveImage(which, image, { waitForFrame: false });
 	const result = await replaceBlockImage(block, image, { confirmed });
 	if (result.confirm) throw { reason: 'shared' };
 	if (result.refused) throw { reason: 'refused' };

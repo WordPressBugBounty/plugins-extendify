@@ -316,6 +316,10 @@ class Style extends Edit
                 : self::refuse('unsupported', 'Only a cover or a featured image has an overlay.');
         }
 
+        if ($setting === 'min_height' && $block['blockName'] === 'core/cover') {
+            return null;
+        }
+
         if ($setting === 'height') {
             return $block['blockName'] === 'core/spacer'
                 ? null
@@ -467,7 +471,9 @@ class Style extends Edit
             case 'letter_spacing':
                 return self::plain($attrs, $value, ['typography', 'letterSpacing'], self::LENGTH, $setting);
             case 'min_height':
-                return self::plain($attrs, $value, ['dimensions', 'minHeight'], self::LENGTH, $setting);
+                return $name === 'core/cover'
+                    ? self::coverHeight($attrs, $value, $setting)
+                    : self::plain($attrs, $value, ['dimensions', 'minHeight'], self::LENGTH, $setting);
             case 'border_width':
                 return self::plain($attrs, $value, ['border', 'width'], self::LENGTH, $setting);
             case 'font_weight':
@@ -1236,6 +1242,7 @@ class Style extends Edit
 
             if ($before['blockName'] === 'core/cover') {
                 self::overlaid($tags, $before, $after);
+                self::coverHeightRule($tags, $before, $after);
             }
 
             $inner = self::INNER[$before['blockName']] ?? null;
@@ -1434,6 +1441,45 @@ class Style extends Edit
             if ($now && !$was) {
                 $tags->add_class($class);
             }
+        }
+    }
+
+    // A cover keeps its height in attributes of its own, with no block support behind them.
+    private static function coverHeight(array $attrs, $value, $setting)
+    {
+        if ($value === null || $value === '') {
+            return self::without($attrs, ['minHeight', 'minHeightUnit'], []);
+        }
+
+        if (!preg_match('/^(\d*\.?\d+)(px|em|rem|vh|vw|%)$/', (string) $value, $match)) {
+            return self::badValue($setting);
+        }
+
+        return array_merge($attrs, ['minHeight' => $match[1] + 0, 'minHeightUnit' => $match[2]]);
+    }
+
+    // A cover's save writes its own height on its wrapper.
+    private static function coverHeightRule(\WP_HTML_Tag_Processor $tags, array $before, array $after)
+    {
+        $height = function (array $attrs) {
+            return isset($attrs['minHeight']) ? $attrs['minHeight'] . ($attrs['minHeightUnit'] ?? 'px') : null;
+        };
+        $now = $height($after['attrs']);
+        if ($height($before['attrs']) === $now) {
+            return;
+        }
+
+        $style = self::parsedStyle((string) $tags->get_attribute('style'));
+        if ($now === null) {
+            unset($style['min-height']);
+        } else {
+            $style['min-height'] = $now;
+        }
+
+        if ($style) {
+            $tags->set_attribute('style', self::styleString($style));
+        } else {
+            $tags->remove_attribute('style');
         }
     }
 

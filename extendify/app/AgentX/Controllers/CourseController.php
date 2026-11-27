@@ -111,6 +111,7 @@ class CourseController
                 ENT_QUOTES,
                 'UTF-8'
             ),
+            'currency_position' => (string) \masteriyo_get_setting('payments.currency.currency_position'),
         ];
     }
 }

@@ -9,6 +9,7 @@ namespace Extendify;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\Constants;
+use Extendify\Shared\Services\Cron;
 use Extendify\Shared\Services\Sanitizer;
 
 /**
@@ -294,7 +295,7 @@ class PartnerData
         }
 
         \wp_schedule_single_event(time(), 'extendify_fetch_partner_data');
-        \spawn_cron();
+        Cron::spawn();
     }
 
     /**
