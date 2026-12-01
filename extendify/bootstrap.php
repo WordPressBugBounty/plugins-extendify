@@ -241,7 +241,7 @@ if (!defined('EXTENDIFY_IS_THEME_EXTENDABLE')) {
         new AssistAdmin();
     }
 
-    if (!$extendifyShowAgent) {
+    if (!$extendifyShowAgent && !PartnerData::setting('hideHelpCenter')) {
         new HelpCenterAdmin();
     }
 

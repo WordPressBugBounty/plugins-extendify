@@ -112,7 +112,7 @@ class EventsCalendar extends Plugin
             return $args;
         }
 
-        $id = \tribe_create_event(['post_status' => 'publish'] + $args);
+        $id = \tribe_create_event(\wp_slash(['post_status' => 'publish'] + $args));
         return $id ? self::shape(\get_post($id)) : new \WP_Error('not_saved', 'The event could not be added.');
     }
 
@@ -133,7 +133,7 @@ class EventsCalendar extends Plugin
             return $args;
         }
 
-        return \tribe_update_event($post->ID, $args)
+        return \tribe_update_event($post->ID, \wp_slash($args))
             ? self::shape(\get_post($post->ID))
             : new \WP_Error('not_saved', 'The event could not be changed.');
     }

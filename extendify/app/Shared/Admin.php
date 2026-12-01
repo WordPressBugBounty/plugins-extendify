@@ -250,6 +250,8 @@ class Admin
                 ) ?: ['cards' => []],
                 'showAIConsent' => isset($partnerData['showAIConsent']) ? (bool) $partnerData['showAIConsent'] : false,
                 'showChat' => (bool) (PartnerData::setting('showChat') || constant('EXTENDIFY_DEVMODE')),
+                'hideHelpCenter' => (bool) PartnerData::setting('hideHelpCenter'),
+                'hideSiteAssistant' => (bool) PartnerData::setting('hideSiteAssistant'),
                 'showAgentReportIssue' => (bool) (
                     !PartnerData::setting('hideAgentReportIssue') || constant('EXTENDIFY_DEVMODE')
                 ),

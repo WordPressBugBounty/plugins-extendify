@@ -86,6 +86,10 @@ class Admin
             return false;
         }
 
+        if (PartnerData::setting('hideAIAgentAdmin')) {
+            return false;
+        }
+
         $screen = \get_current_screen();
         // The editors have no admin bar to open it from, and their canvas isn't the agent's.
         return $screen && !$screen->is_block_editor() && $screen->id !== 'site-editor';

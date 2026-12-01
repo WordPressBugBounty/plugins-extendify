@@ -26,6 +26,7 @@ class LiveSaves
         'language' => 'language',
         'posts_per_page' => 'posts_per_page',
         'comments' => 'default_comment_status',
+        'post_comments' => 'post_comments',
         'homepage' => 'homepage',
         'visibility' => 'visibility',
         'indexing' => 'indexing',
@@ -36,14 +37,19 @@ class LiveSaves
     /**
      * One change as the history keeps it, or null when it isn't one it keeps.
      *
-     * @param string $key    - logo, icon, status, featured, or a key of SETTINGS.
-     * @param mixed  $before - The value before the save.
-     * @param mixed  $after  - The value the save left.
-     * @param int    $post   - The page or post, for status and featured.
+     * @param string     $key    - logo, icon, status, featured, or a key of SETTINGS.
+     * @param mixed      $before - The value before the save.
+     * @param mixed      $after  - The value the save left.
+     * @param int        $post   - The page or post, for status and featured.
+     * @param array|null $each   - For post_comments from some posts open, each post's own status before.
      * @return array|null
      */
-    public static function item($key, $before, $after, $post = 0)
+    public static function item($key, $before, $after, $post = 0, $each = null)
     {
+        if ($key === 'post_comments' && is_array($each)) {
+            return ['key' => $key, 'before' => (string) $before, 'after' => (string) $after, 'each' => $each];
+        }
+
         if (isset(self::IMAGES[$key])) {
             return ['key' => $key, 'before' => (int) $before, 'after' => (int) $after];
         }
@@ -98,6 +104,10 @@ class LiveSaves
         if (isset(self::IMAGES[$item['key']])) {
             \update_option(self::IMAGES[$item['key']], (int) $value);
             return true;
+        }
+
+        if ($item['key'] === 'post_comments' && $value === 'mixed' && is_array($item['each'] ?? null)) {
+            return Settings::restorePostComments($item['each']);
         }
 
         if (isset(self::SETTINGS[$item['key']])) {

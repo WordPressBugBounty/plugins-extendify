@@ -29,6 +29,9 @@ class Settings
         'posts_per_page' => 'posts_per_page',
         'default_comment_status' => 'default_comment_status',
     ];
+    // Each post's status rides in the history row, which a whole archive would bloat.
+    // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
+    const MOST_RESTORED = 2000;
 
     /**
      * What each setting is now, as the agent reads and writes it.
@@ -37,7 +40,7 @@ class Settings
      */
     public static function current()
     {
-        $names = array_merge(array_keys(self::OPTIONS), ['homepage']);
+        $names = array_merge(array_keys(self::OPTIONS), ['homepage', 'post_comments']);
         if (self::offersVisibility()) {
             $names[] = 'visibility';
         }
@@ -76,9 +79,10 @@ class Settings
      *
      * @param string $setting - The setting's name, as current() lists it.
      * @param mixed  $value   - Its new value.
+     * @param string $turn    - The user's request it's saved for, so one request's settings are one Undo.
      * @return array|\WP_Error
      */
-    public static function update($setting, $value)
+    public static function update($setting, $value, $turn = '')
     {
         if (!in_array($setting, array_keys(self::current()), true)) {
             return self::refused(sprintf('The agent cannot change the %s setting.', $setting));
@@ -86,6 +90,8 @@ class Settings
 
         $before = self::read($setting);
         $label = self::label($setting, $before);
+        // Mixed has no one value to put back, so Undo restores each post's own.
+        $each = $setting === 'post_comments' && $before === 'mixed' ? self::postStatuses() : null;
         $written = self::write($setting, $value);
         if (\is_wp_error($written)) {
             return $written;
@@ -94,16 +100,18 @@ class Settings
         $after = self::read($setting);
         $key = array_search($setting, LiveSaves::SETTINGS, true);
         if ($key !== false && $before !== $after) {
-            Draft::recordLive(LiveSaves::item($key, $before, $after));
+            Draft::recordLive(LiveSaves::item($key, $before, $after, 0, $each), $turn);
         }
 
-        return [
+        $saved = [
             'before' => $before,
             'after' => $after,
             'labels' => ['before' => $label, 'after' => self::label($setting, $after)],
             // A hidden site published without the partner's Coming Soon can't be hidden again.
             'offered' => array_key_exists($setting, self::current()),
         ];
+        // Told no count, the closing line said one post for every post.
+        return $setting === 'post_comments' ? $saved + ['posts' => self::postCount()] : $saved;
     }
 
     private static function read($setting)
@@ -130,6 +138,8 @@ class Settings
                 return SiteVisibility::searchEnginesBlocked() ? 'disabled' : 'enabled';
             case 'canvas':
                 return SiteCanvas::current();
+            case 'post_comments':
+                return self::postComments();
             default:
                 return \get_option(self::OPTIONS[$setting]);
         }
@@ -170,6 +180,13 @@ class Settings
                 }
 
                 return self::save('default_comment_status', $value);
+            case 'post_comments':
+                // Mixed has no one value to put back, so an undo to it is refused rather than guessed.
+                if (!in_array($value, ['open', 'closed'], true)) {
+                    return self::refused('Comments on published posts are either open or closed.');
+                }
+
+                return self::writePostComments($value);
             case 'language':
                 return self::writeLanguage((string) $value);
             case 'homepage':
@@ -205,6 +222,91 @@ class Settings
         }
 
         return self::refused(sprintf('The agent cannot change the %s setting.', $setting));
+    }
+
+    // The default covers only posts written later; each published post keeps its own status.
+    private static function postComments()
+    {
+        global $wpdb;
+        $counts = $wpdb->get_results(
+            "SELECT comment_status, COUNT(*) AS n FROM {$wpdb->posts}
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')
+            GROUP BY comment_status",
+            OBJECT_K
+        );
+        if (count($counts) > 1) {
+            return 'mixed';
+        }
+
+        return $counts ? (string) key($counts) : \get_option('default_comment_status');
+    }
+
+    private static function postStatuses()
+    {
+        global $wpdb;
+        $rows = $wpdb->get_results(
+            "SELECT ID, comment_status FROM {$wpdb->posts}
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')"
+        );
+        return $rows && count($rows) <= self::MOST_RESTORED
+            ? array_column(array_map('get_object_vars', $rows), 'comment_status', 'ID')
+            : null;
+    }
+
+    private static function postCount()
+    {
+        global $wpdb;
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM {$wpdb->posts}
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')"
+        );
+    }
+
+    /**
+     * Puts each post's own comment status back, for an undo to comments on some posts only.
+     *
+     * @param array $statuses - Each post's status by its id.
+     * @return true
+     */
+    public static function restorePostComments(array $statuses)
+    {
+        global $wpdb;
+        foreach (['open', 'closed'] as $status) {
+            $ids = array_map('intval', array_keys(array_filter($statuses, function ($each) use ($status) {
+                return $each === $status;
+            })));
+            if (!$ids) {
+                continue;
+            }
+
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->posts} SET comment_status = %s WHERE ID IN (" . implode(',', $ids) . ')',
+                $status
+            ));
+            array_map('clean_post_cache', $ids);
+        }
+
+        return true;
+    }
+
+    private static function writePostComments($value)
+    {
+        global $wpdb;
+        $ids = $wpdb->get_col(
+            "SELECT ID FROM {$wpdb->posts}
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')"
+        );
+        if (!$ids) {
+            return true;
+        }
+
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->posts} SET comment_status = %s
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')",
+            $value
+        ));
+        array_map('clean_post_cache', $ids);
+        return true;
     }
 
     private static function save($option, $value)
@@ -309,6 +411,13 @@ class Settings
                 return $wp_locale->get_weekday($value);
             case 'language':
                 return self::languageName($value);
+            case 'post_comments':
+                if ($value === 'mixed') {
+                    // translators: In the AI Agent's chat: comments are on for some published posts only.
+                    return \__('On for some posts', 'extendify-local');
+                }
+
+                return self::label('default_comment_status', $value);
             case 'default_comment_status':
                 return $value === 'open'
                     // translators: A site setting is turned on. Shown in the AI Agent's chat.

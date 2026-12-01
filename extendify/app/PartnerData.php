@@ -73,6 +73,9 @@ class PartnerData
         'disableLibraryAutoOpen' => false,
         'enableApexDomain' => false,
         'hideAgentReportIssue' => false,
+        'hideHelpCenter' => false,
+        'hideAIAgentAdmin' => false,
+        'hideSiteAssistant' => false,
         'showLaunch' => false,
         'showLaunchTitle' => false,
         'deactivated' => true,
@@ -164,6 +167,9 @@ class PartnerData
         self::$config['enableApexDomain'] = ($data['enableApexDomain'] ?? self::$config['enableApexDomain']);
         self::$config['hideAgentReportIssue'] = ($data['hideAgentReportIssue']
             ?? self::$config['hideAgentReportIssue']);
+        self::$config['hideHelpCenter'] = ($data['hideHelpCenter'] ?? self::$config['hideHelpCenter']);
+        self::$config['hideAIAgentAdmin'] = ($data['hideAIAgentAdmin'] ?? self::$config['hideAIAgentAdmin']);
+        self::$config['hideSiteAssistant'] = ($data['hideSiteAssistant'] ?? self::$config['hideSiteAssistant']);
         self::$name = ($data['Name'] ?? self::$name);
         self::$colors = [
             'backgroundColor' => ($data['backgroundColor'] ?? null),

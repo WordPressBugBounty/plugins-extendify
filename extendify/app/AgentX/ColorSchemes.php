@@ -158,7 +158,15 @@ class ColorSchemes
                 continue;
             }
 
-            $color = is_string($value) && (\sanitize_hex_color($value) || $value === 'transparent'
+            if (in_array($key, ['color-scheme', 'inverse-color-scheme'], true)) {
+                if (in_array($value, ['light', 'dark'], true)) {
+                    $kept[$key] = $value;
+                }
+
+                continue;
+            }
+
+            $color = is_string($value) && (self::isColor($value) || $value === 'transparent'
                 || preg_match('/^var\(--wp--(preset|custom)--color--[a-z0-9-]+\)$/', $value));
             if ($color) {
                 $kept[$key] = $value;
@@ -166,6 +174,12 @@ class ColorSchemes
         }
 
         return $kept;
+    }
+
+    // Eight-digit hex is the one translucent form WordPress's global-styles filter keeps.
+    private static function isColor($value)
+    {
+        return \sanitize_hex_color($value) || preg_match('/^#[0-9a-f]{8}$/iD', $value);
     }
 
     /**
@@ -255,8 +269,8 @@ class ColorSchemes
         $custom = $scheme['settings']['custom'] ?? [];
         $paint = [];
         foreach (self::PAINTED as $name) {
-            $color = \sanitize_hex_color((string) ($custom['color'][$name] ?? ''));
-            if ($color) {
+            $color = (string) ($custom['color'][$name] ?? '');
+            if (self::isColor($color)) {
                 $paint['--wp--custom--color--' . $name] = $color;
             }
         }

@@ -154,6 +154,11 @@ class Style extends Edit
             }
         }
 
+        if (array_key_exists('align', $styles) && count($path) > 1) {
+            $parent = Tree::blockAt($blocks, array_slice($path, 0, -1));
+            $attrs = self::sideInStack($attrs, $parent, $styles['align']);
+        }
+
         if ($styles) {
             $changed = array_merge($block, ['attrs' => self::pruned($attrs)]);
             if (self::hasMarkup($block)) {
@@ -1138,6 +1143,32 @@ class Style extends Edit
         }
 
         return $slugs;
+    }
+
+    /**
+     * A stack's flex layout ignores the float that aligns a block right, so an auto margin holds it there.
+     */
+    private static function sideInStack(array $attrs, $parent, $align)
+    {
+        $layout = is_array($parent['attrs']['layout'] ?? null) ? $parent['attrs']['layout'] : [];
+        if (($layout['type'] ?? '') !== 'flex' || ($layout['orientation'] ?? '') !== 'vertical') {
+            return $attrs;
+        }
+
+        $margin = $attrs['style']['spacing']['margin'] ?? [];
+        $margin = is_array($margin) ? $margin : [];
+        if ($align === 'right') {
+            return self::with($attrs, ['spacing', 'margin'], array_merge($margin, ['left' => 'auto']));
+        }
+
+        if (($margin['left'] ?? '') !== 'auto') {
+            return $attrs;
+        }
+
+        unset($margin['left']);
+        return $margin
+            ? self::with($attrs, ['spacing', 'margin'], $margin)
+            : self::without($attrs, [], ['spacing', 'margin']);
     }
 
     private static function with(array $attrs, array $path, $value)

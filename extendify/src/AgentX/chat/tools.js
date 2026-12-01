@@ -174,7 +174,9 @@ const pluginTools = {
 		await arrived;
 		return { shown: true };
 	},
-	'update-setting': ({ setting, value }) => saveSetting(setting, value),
+	// One message's settings, like comments on new and on published posts, are one Undo.
+	'update-setting': ({ setting, value }) =>
+		saveSetting(setting, value, { turn: requestTurn() }),
 	'update-site-visibility': ({ visibility }) =>
 		saveSetting('visibility', visibility),
 	'update-search-indexing': ({ indexing }) => saveSetting('indexing', indexing),

@@ -1124,7 +1124,13 @@ class Handlers
             $fields['language'] = '';
         }
 
-        $response = Guard::permitting(self::SITE_OPTIONS, function () use ($fields) {
+        $options = self::SITE_OPTIONS;
+        // WordPress 7.2 clears the rewrite rules on a language change; any other write could reroute the site.
+        if (isset($given['language'])) {
+            $options[] = 'rewrite_rules';
+        }
+
+        $response = Guard::permitting($options, function () use ($fields) {
             return self::request('POST', 'wp/v2/settings', $fields);
         });
 

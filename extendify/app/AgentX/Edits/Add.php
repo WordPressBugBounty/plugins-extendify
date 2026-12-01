@@ -10,7 +10,7 @@ defined('ABSPATH') || die('No direct access.');
 
 /**
  * Adds a paragraph, heading, button, list, image, gallery, separator, spacer, menu link,
- * form, accordion or a section of these next to or inside a block.
+ * social icon, form, accordion or a section of these next to or inside a block.
  */
 class Add extends Edit
 {
@@ -29,6 +29,7 @@ class Add extends Edit
         'core/gallery',
     ];
     const MENUS = ['core/navigation', 'core/navigation-submenu'];
+    const ICONS = ['core/social-links'];
     const SPACER = '/^\d{1,4}(px|em|rem|vh)$/';
     const MOST_QUESTIONS = 10;
     // A new section takes these from the page's section beside it, never its colors or one-off classes.
@@ -59,7 +60,8 @@ class Add extends Edit
         }
 
         $link = $made['blockName'] === 'core/navigation-link';
-        $holds = in_array($anchor['blockName'], $link ? self::MENUS : self::HOLDERS, true);
+        $icon = $made['blockName'] === 'core/social-link';
+        $holds = in_array($anchor['blockName'], $link ? self::MENUS : ($icon ? self::ICONS : self::HOLDERS), true);
         $inside = in_array($position, ['start', 'end'], true);
         // A cover or media-text nests its inner container, so a first block would land outside it.
         $opens = in_array($anchor['blockName'], ['core/column', 'core/group'], true);
@@ -80,8 +82,16 @@ class Add extends Edit
             return self::refuse('wrong_place', $why);
         }
 
+        $row = in_array($holder, self::ICONS, true);
+        if ($icon !== $row) {
+            $why = $icon
+                ? 'A social icon goes only in a row of social icons.'
+                : 'Only a social icon goes in a row of social icons.';
+            return self::refuse('wrong_place', $why);
+        }
+
         $button = $made['blockName'] === 'core/button';
-        if (!$menu && (in_array($holder, self::CLOSED, true) || ($holder === 'core/buttons' && !$button))) {
+        if (!$menu && !$row && (in_array($holder, self::CLOSED, true) || ($holder === 'core/buttons' && !$button))) {
             return self::refuse('wrong_place', 'That kind of block can\'t go there.');
         }
 
@@ -265,6 +275,8 @@ class Add extends Edit
                 );
             case 'core/navigation-link':
                 return self::menuLink($new, (string) ($new['text'] ?? ''));
+            case 'core/social-link':
+                return self::iconOf($new);
             case 'core/list':
                 return self::listOf($new['items'] ?? null);
             case 'core/image':
@@ -302,8 +314,36 @@ class Add extends Edit
         return self::refuse(
             'bad_args',
             'A new block is a paragraph, heading, button, list, image, gallery, divider,'
-                . ' spacer, menu link, form, map, accordion or section.'
+                . ' spacer, menu link, social icon, form, map, accordion or section.'
         );
+    }
+
+    /**
+     * WordPress renders nothing for a social icon without an address.
+     *
+     * @param array $new The icon's service and address.
+     * @return array|\WP_Error
+     */
+    private static function iconOf(array $new)
+    {
+        $service = isset($new['service']) && is_string($new['service']) ? $new['service'] : '';
+        $services = \function_exists('block_core_social_link_services') ? \block_core_social_link_services() : [];
+        if (!isset($services[$service])) {
+            return self::refuse('bad_args', 'WordPress has no icon for that site.');
+        }
+
+        $url = isset($new['url']) && is_string($new['url']) ? \esc_url_raw($new['url'], Link::PROTOCOLS) : '';
+        if ($url === '') {
+            return self::refuse('bad_args', 'Send the address the icon links to.');
+        }
+
+        return self::parsed(\serialize_block([
+            'blockName' => 'core/social-link',
+            'attrs' => ['url' => $url, 'service' => $service],
+            'innerBlocks' => [],
+            'innerHTML' => '',
+            'innerContent' => [],
+        ]));
     }
 
     /**

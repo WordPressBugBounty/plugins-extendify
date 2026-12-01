@@ -30,12 +30,12 @@ export const showSaved = () =>
 export const saveSetting = async (
 	setting,
 	value,
-	{ waitForFrame = true } = {},
+	{ waitForFrame = true, turn } = {},
 ) => {
 	const saved = await apiFetch({
 		path: '/extendify/v1/agentx/setting',
 		method: 'POST',
-		data: { setting, value },
+		data: { setting, value, ...(turn && { turn }) },
 	});
 	useSettingsStore.setState(
 		({ [setting]: _, ...rest }) =>

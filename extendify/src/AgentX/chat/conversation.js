@@ -603,6 +603,7 @@ export const conversation = new Chat({
 					tools: listedTools(),
 					metadata: { version },
 					unsaved: unsavedChanges(draft, variations),
+					autosave: useShellStore.getState().autosave,
 					lastChange: lastChange(draft, variations),
 					changes: changesOf(draft, variations),
 					settings: useSettingsStore.getState(),

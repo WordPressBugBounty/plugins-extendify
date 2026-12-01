@@ -19,7 +19,11 @@ class SettingsController
     public static function update(\WP_REST_Request $request)
     {
         $params = $request->get_json_params() ?: [];
-        $saved = Settings::update((string) ($params['setting'] ?? ''), $params['value'] ?? null);
+        $saved = Settings::update(
+            (string) ($params['setting'] ?? ''),
+            $params['value'] ?? null,
+            (string) ($params['turn'] ?? '')
+        );
         if (\is_wp_error($saved)) {
             return $saved;
         }

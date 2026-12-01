@@ -232,15 +232,27 @@ class Draft
      * Adds a change saved live, like a new logo, to the history, so Undo can put it back.
      *
      * @param array|null $item - A change from LiveSaves::item().
+     * @param string     $turn - The user's request it was saved for, if the chat sent one.
      * @return void
      */
-    public static function recordLive($item)
+    public static function recordLive($item, $turn = '')
     {
         if (self::$stepping || !$item || $item['before'] === $item['after']) {
             return;
         }
 
-        self::put(self::record(self::get(), ['kind' => 'live', 'live' => [$item]]));
+        $draft = self::get();
+        $turn = \sanitize_key((string) $turn);
+        $index = $draft['current'] - 1;
+        // Comments on new posts and on published ones, saved for one message, took two Undos.
+        if (self::joins($draft, $turn) && ($draft['versions'][$index]['kind'] ?? '') === 'live') {
+            $draft['versions'][$index]['live'][] = $item;
+            $draft['versions'][$index]['at'] = time();
+            self::put($draft);
+            return;
+        }
+
+        self::put(self::record($draft, ['kind' => 'live', 'live' => [$item], 'turn' => $turn]));
     }
 
     /**
@@ -1732,7 +1744,7 @@ class Draft
             $post = (int) substr($source, strlen('post:'));
             // Blocks users who can't edit the post from renaming it on Save.
             $result = \current_user_can('edit_post', $post)
-                ? \wp_update_post(['ID' => $post, 'post_title' => $title], true)
+                ? \wp_update_post(\wp_slash(['ID' => $post, 'post_title' => $title]), true)
                 : new \WP_Error('forbidden');
             if (\is_wp_error($result)) {
                 $refused[] = ['source' => $source, 'title' => $title, 'reason' => $result->get_error_code()];

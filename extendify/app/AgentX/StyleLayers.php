@@ -182,6 +182,7 @@ class StyleLayers
             return 'vibe';
         }
 
-        return array_intersect($path, ['color', 'duotone', 'gradient', 'gradients', 'palette']) ? 'colors' : 'vibe';
+        $colors = ['color', 'duotone', 'gradient', 'gradients', 'palette', 'color-scheme', 'inverse-color-scheme'];
+        return array_intersect($path, $colors) ? 'colors' : 'vibe';
     }
 }

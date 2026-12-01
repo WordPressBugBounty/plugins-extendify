@@ -22,6 +22,7 @@ import { pageInView } from '@agentx/lib/page-in-view';
 import { blockById, looksOf } from '@agentx/lib/pick-block';
 import { showDraft } from '@agentx/lib/show-draft';
 import { useDraftStore } from '@agentx/state/draft';
+import { __ } from '@wordpress/i18n';
 
 const RESTYLES = ['set-style', 'set-css', 'copy-style'];
 const SETTLE_MS = 800;
@@ -220,12 +221,20 @@ const validOp = (entry) =>
 // A correction takes back what the last turn did to the wrong part, every part of it that can still go back.
 const putBack = async (version) => {
 	const { changes = [] } = await readChanges([version]);
-	const keys = (changes[0]?.parts ?? [])
-		.filter(({ revertible }) => revertible)
-		.map(({ key }) => key);
-	if (!keys.length) return null;
-	const result = await revert(version, keys);
-	return result.changed?.length ? opLabel(result.changed[0]) : null;
+	const parts = (changes[0]?.parts ?? []).filter(
+		({ revertible }) => revertible,
+	);
+	if (!parts.length) return null;
+	const result = await revert(
+		version,
+		parts.map(({ key }) => key),
+	);
+	if (result.changed?.length) return opLabel(result.changed[0]);
+	// Fonts and colors change no block, so the draft names none it changed.
+	return parts.every(({ layer }) => layer)
+		? // translators: A change in the AI Agent's list of unsaved changes that took back an earlier one at the user's request.
+			__('Put back an earlier change', 'extendify-local')
+		: null;
 };
 
 // Ids are positions, so each op's block is read through the ids the ops before it moved.

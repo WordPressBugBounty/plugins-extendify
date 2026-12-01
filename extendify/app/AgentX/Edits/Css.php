@@ -28,6 +28,11 @@ class Css extends Edit
             return self::refuse('bad_args', 'Send CSS rules that only set how pieces of the block look.');
         }
 
+        // A Custom HTML block takes no CSS of its own, so a group around it holds the CSS.
+        if ($block['blockName'] === 'core/html') {
+            $block = self::wrapped($block);
+        }
+
         // A block's own CSS renders from WordPress 7.0 on.
         $type = \WP_Block_Type_Registry::get_instance()->get_registered($block['blockName']);
         if (!function_exists('wp_render_custom_css_support_styles') || !$type || !\block_has_support($type, 'customCSS', true)) {
@@ -52,6 +57,17 @@ class Css extends Edit
             return $tags->get_updated_html();
         });
         return ['blocks' => Tree::setAt($blocks, $path, $block), 'at' => $path, 'block' => $path];
+    }
+
+    private static function wrapped(array $block)
+    {
+        return [
+            'blockName' => 'core/group',
+            'attrs' => ['layout' => ['type' => 'default']],
+            'innerBlocks' => [$block],
+            'innerHTML' => '<div class="wp-block-group"></div>',
+            'innerContent' => ['<div class="wp-block-group">', null, '</div>'],
+        ];
     }
 
     // WordPress splits a block's CSS at each &, so a piece's new rule replaces its old one.

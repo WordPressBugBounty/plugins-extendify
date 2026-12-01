@@ -297,11 +297,6 @@ class Guard
             return true;
         }
 
-        // WordPress 7.2 rebuilds this when the language changes, from registered rules only; it grants nothing.
-        if ($option === 'rewrite_rules') {
-            return true;
-        }
-
         // Jobs::start() schedules here, and a cron event runs only code the site already hooks.
         if ($option === 'cron') {
             return true;
