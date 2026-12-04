@@ -12,10 +12,10 @@ import {
 } from '@agentx/lib/nudges';
 import { onShop, STORE_NUDGE, siteFacts } from '@agentx/lib/outstanding';
 import { pageInView } from '@agentx/lib/page-in-view';
-import { activePlugin } from '@agentx/lib/plugins';
+import { activePlugin, setupOf } from '@agentx/lib/plugins';
 import { track } from '@agentx/lib/track';
 import { holdNudges, showNudge, useNudgeStore } from '@agentx/state/nudges';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { generateId } from 'ai';
 
 const PACED = ['backoff:30-30', 'spaced:plugin,14'];
@@ -242,56 +242,51 @@ const optimizedOf = async (id, { wait }) => {
 	return null;
 };
 
-// Once a day at most, though every image added meanwhile goes unoptimized.
-const imagifyOut = () => ({
-	id: 'imagify-out',
+const linkCard = ({ id, note, icon, button, url, newTab }, when = []) => ({
+	id,
 	introduced: true,
 	placeholder: null,
 	inline: {
-		id: 'imagify-out',
-		// translators: Button on the AI Agent's card, after a new image went unoptimized because the Imagify plugin's free monthly allowance is used up: opens Imagify's prices.
-		text: __('See plans', 'extendify-local'),
+		id,
+		text: button,
 		type: 'action',
 		slot: 'inline',
-		card: {
+		card: { text: note, icon, button, newTab },
+		details: { url },
+	},
+	gutter: null,
+	when,
+});
+
+// Once a day at most, though every image added meanwhile goes unoptimized.
+const imagifyOut = () =>
+	linkCard(
+		{
+			id: 'imagify-out',
 			// translators: Asked on the AI Agent's card under its reply, after a new image went unoptimized because the Imagify plugin's free monthly allowance is used up, over a button that opens Imagify's prices.
-			text: __('Do you want to see Imagify’s plans?', 'extendify-local'),
+			note: __('Do you want to see Imagify’s plans?', 'extendify-local'),
 			icon: 'image',
 			// translators: Button on the AI Agent's card, after a new image went unoptimized because the Imagify plugin's free monthly allowance is used up: opens Imagify's prices.
 			button: __('See plans', 'extendify-local'),
+			url: PLANS,
 		},
-		details: { url: PLANS },
-	},
-	gutter: null,
-	when: ['spaced:imagify-out,1'],
-});
+		['spaced:imagify-out,1'],
+	);
 
 // Imagify optimizes nothing until it has an API key; its settings page gets a free one.
-const imagifyKey = () => ({
-	id: 'imagify-key',
-	introduced: true,
-	placeholder: null,
-	inline: {
+const imagifyKey = () =>
+	linkCard({
 		id: 'imagify-key',
+		// translators: Asked on the AI Agent's card under its reply, right after it installed the Imagify plugin, which can't optimize images until it has an API key, over a button that opens Imagify's settings.
+		note: __(
+			'Do you want to add your Imagify API key next?',
+			'extendify-local',
+		),
+		icon: 'image',
 		// translators: Button on the AI Agent's card, right after it installed the Imagify plugin, which can't optimize images until it has an API key: opens Imagify's settings to add one.
-		text: __('Add API key', 'extendify-local'),
-		type: 'action',
-		slot: 'inline',
-		card: {
-			// translators: Asked on the AI Agent's card under its reply, right after it installed the Imagify plugin, which can't optimize images until it has an API key, over a button that opens Imagify's settings.
-			text: __(
-				'Do you want to add your Imagify API key next?',
-				'extendify-local',
-			),
-			icon: 'image',
-			// translators: Button on the AI Agent's card, right after it installed the Imagify plugin, which can't optimize images until it has an API key: opens Imagify's settings to add one.
-			button: __('Add API key', 'extendify-local'),
-		},
-		details: { url: IMAGIFY_SETTINGS },
-	},
-	gutter: null,
-	when: [],
-});
+		button: __('Add API key', 'extendify-local'),
+		url: IMAGIFY_SETTINGS,
+	});
 
 const optimizeImages = () =>
 	nudgeOf(
@@ -314,9 +309,22 @@ const optimizeImages = () =>
 		[],
 	);
 
-// Installing Imagify is a source: its API key first, else the images already on the site.
-export const afterInstall = async ({ slug, alreadyActive } = {}) => {
-	if (slug !== 'imagify' || alreadyActive) return;
+const pluginSetup = ({ name, url }) =>
+	linkCard({
+		id: 'plugin-setup',
+		note: sprintf(
+			// translators: %s is the name of a WordPress plugin. Asked on the AI Agent's card under its reply, right after it installed the plugin or found it already active, over a button that opens the plugin's setup page.
+			__('Do you want to set up %s next?', 'extendify-local'),
+			name,
+		),
+		icon: 'plug',
+		// translators: Button on the AI Agent's card, right after it installed a plugin or found it already active: opens that plugin's setup page in a new tab.
+		button: __('Go to settings', 'extendify-local'),
+		url,
+		newTab: true,
+	});
+
+const afterImagify = async () => {
 	const keyed = abilityNamed(ACCOUNT)
 		? (await runAbility(ACCOUNT, {}).catch(() => null))?.is_api_key_valid ===
 			true
@@ -332,6 +340,15 @@ export const afterInstall = async ({ slug, alreadyActive } = {}) => {
 	holdNudges([
 		{ nudge: keyed ? optimizeImages() : imagifyKey(), weight: WEIGHT.after },
 	]);
+};
+
+export const afterInstall = async ({ slug, alreadyActive } = {}) => {
+	if (slug === 'imagify') {
+		if (!alreadyActive) await afterImagify();
+		return;
+	}
+	const setup = setupOf(slug);
+	if (setup) holdNudges([{ nudge: pluginSetup(setup), weight: WEIGHT.after }]);
 };
 
 // What Imagify did with the image is its result, not a suggestion, so it shows in the chat.

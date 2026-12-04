@@ -38,6 +38,7 @@ class Plugins
             'recommended' => self::recommended(),
             'canInstall' => self::canInstall(),
             'settings' => self::settings(),
+            'setup' => self::setup(),
         ];
     }
 
@@ -95,14 +96,8 @@ class Plugins
     {
         $installed = array_column(self::installed(), 'slug');
         $recommended = [];
-        foreach (ProductsData::get() as $product) {
-            if (!in_array('ai-agent', $product['slots'] ?? [], true) || ($product['ctaType'] ?? '') !== 'plugin') {
-                continue;
-            }
-
-            // Products are sanitized into strings, so a missing plugin slug arrives empty.
-            $slug = ($product['ctaPluginSlug'] ?? '') ?: ($product['slug'] ?? '');
-            if (!$slug || in_array($slug, $installed, true)) {
+        foreach (self::partnerPicks() as $slug => $product) {
+            if (in_array($slug, $installed, true)) {
                 continue;
             }
 
@@ -114,6 +109,52 @@ class Plugins
         }
 
         return $recommended;
+    }
+
+    /**
+     * The setup page the partner gave each of its plugin picks, installed or not.
+     *
+     * @return array
+     */
+    public static function setup()
+    {
+        $placeholders = [
+            '{{ADMIN_URL}}/' => \admin_url(),
+            '{{ADMIN_URL}}' => \admin_url(),
+            '{{HOME_URL}}/' => \home_url('/'),
+            '{{HOME_URL}}' => \home_url('/'),
+        ];
+        $setup = [];
+        foreach (self::partnerPicks() as $slug => $product) {
+            $url = strtr($product['pluginSetupUrl'] ?? '', $placeholders);
+            $scheme = \wp_parse_url($url, PHP_URL_SCHEME);
+            // The chat opens it as a link, so a script URL would run on the site.
+            if (!in_array($scheme, ['http', 'https'], true) || !filter_var($url, FILTER_VALIDATE_URL)) {
+                continue;
+            }
+
+            $setup[] = ['slug' => $slug, 'name' => self::plain($product['title'] ?? ''), 'url' => $url];
+        }
+
+        return $setup;
+    }
+
+    private static function partnerPicks()
+    {
+        $picks = [];
+        foreach (ProductsData::get() as $product) {
+            if (!in_array('ai-agent', $product['slots'] ?? [], true) || ($product['ctaType'] ?? '') !== 'plugin') {
+                continue;
+            }
+
+            // Products are sanitized into strings, so a missing plugin slug arrives empty.
+            $slug = ($product['ctaPluginSlug'] ?? '') ?: ($product['slug'] ?? '');
+            if ($slug) {
+                $picks[$slug] = $product;
+            }
+        }
+
+        return $picks;
     }
 
     /**

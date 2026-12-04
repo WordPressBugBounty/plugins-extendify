@@ -502,3 +502,8 @@ export const endPlanUndone = () =>
 		plan: null,
 		undone: plan?.toolCallId ?? null,
 	}));
+
+// One user message is one History change, through every plan and retry it takes.
+export const requestTurn = () =>
+	useDraftStore.getState().request?.id ??
+	usePlanStore.getState().plan?.toolCallId;

@@ -79,7 +79,7 @@ const useSheet = (startOpen) => {
 	};
 };
 
-export const Phone = ({ chat, site, startOpen }) => {
+export const Phone = ({ chat, site, slot, startOpen }) => {
 	const { open, height, dragging, handle } = useSheet(startOpen);
 
 	return (
@@ -90,6 +90,16 @@ export const Phone = ({ chat, site, startOpen }) => {
 			>
 				{site}
 			</div>
+			{/* Outside the sheet so drags reach the bar. */}
+			{slot && (
+				<div
+					id="extendify-agentx-phone-slot"
+					hidden={open || dragging}
+					className="absolute inset-x-3 bottom-18"
+				>
+					{slot}
+				</div>
+			)}
 			<section
 				id="extendify-agentx-sheet"
 				className={`extendify-agentx-surface absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-agentx-phone-sheet bg-agentx-phone-sheet shadow-(--agentx-phone-sheet-shadow) ${dragging ? '' : 'transition-[height] duration-200'}`}

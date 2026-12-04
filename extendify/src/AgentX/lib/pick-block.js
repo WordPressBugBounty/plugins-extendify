@@ -11,6 +11,7 @@ import {
 } from '@agentx/lib/block-box';
 import { contactAt, contactLabel, linkContact } from '@agentx/lib/contact';
 import { coverLabel, coverMedia } from '@agentx/lib/cover';
+import { sizesDrawn } from '@agentx/lib/css-rules';
 import { pageUrl } from '@agentx/lib/follow-site';
 import { flightTo, flightToSent } from '@agentx/lib/pick-flight';
 import { withoutKeys } from '@agentx/quick-edit/part-keys';
@@ -148,8 +149,52 @@ const pictureOf = (element) => {
 		: drawn;
 };
 
+const INK_SIZE = 24;
+// A photo's pixels spread far apart; an icon's stay near one color.
+const ONE_COLOR = 60;
+
+// The one color a picture like an icon draws, its filter included, read off its pixels, not its CSS.
+const inkOf = (element) => {
+	const img =
+		element.tagName === 'IMG' ? element : element.querySelector('img');
+	if (!img?.complete || !img.naturalWidth) return null;
+	const doc = element.ownerDocument;
+	const canvas = doc.createElement('canvas');
+	canvas.width = INK_SIZE;
+	canvas.height = INK_SIZE;
+	const context = canvas.getContext('2d', { willReadFrequently: true });
+	if (!context) return null;
+	const filter = doc.defaultView.getComputedStyle(img).filter;
+	if (filter && filter !== 'none') context.filter = filter;
+	let data;
+	try {
+		context.drawImage(img, 0, 0, INK_SIZE, INK_SIZE);
+		({ data } = context.getImageData(0, 0, INK_SIZE, INK_SIZE));
+	} catch {
+		return null;
+	}
+	const seen = [];
+	for (let at = 0; at < data.length; at += 4) {
+		if (data[at + 3] > 200) seen.push([data[at], data[at + 1], data[at + 2]]);
+	}
+	if (seen.length < INK_SIZE) return null;
+	const mean = [0, 1, 2].map(
+		(channel) =>
+			seen.reduce((sum, pixel) => sum + pixel[channel], 0) / seen.length,
+	);
+	const spread = Math.max(
+		...seen.map((pixel) =>
+			Math.max(
+				...pixel.map((value, channel) => Math.abs(value - mean[channel])),
+			),
+		),
+	);
+	if (spread > ONE_COLOR) return null;
+	return `#${mean.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
+};
+
 // A button's look is its link's, not its wrapper's.
-const computedOf = (element) => {
+const computedOf = (element, { sizes = false } = {}) => {
 	const target =
 		element.getAttribute(BLOCK_TYPE) === 'core/button'
 			? (element.querySelector('a, button') ?? element)
@@ -170,6 +215,8 @@ const computedOf = (element) => {
 			['rows', rowsOf(element)],
 			['edges', edgesOf(element)],
 			['picture', pictureOf(element)],
+			['sizes', sizes && sizesDrawn(element)],
+			['ink', inkOf(target)],
 		].filter(([, value]) => value),
 	);
 	return Object.keys(seen).length ? JSON.stringify(seen) : null;
@@ -186,6 +233,7 @@ export const looksOf = (doc, id) => {
 		x: ___,
 		width: ____,
 		wide: _____,
+		sizes: ______,
 		...looks
 	} = JSON.parse(seen);
 	return looks;
@@ -204,7 +252,7 @@ export const blockMarkup = (element, { computed = false } = {}) => {
 		);
 		for (const node of [copy, ...copy.querySelectorAll(`[${BLOCK}]`)]) {
 			const original = live.get(node.getAttribute(BLOCK));
-			const seen = original && computedOf(original);
+			const seen = original && computedOf(original, { sizes: true });
 			if (seen) node.setAttribute('data-computed', seen);
 		}
 	}

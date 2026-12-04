@@ -548,6 +548,12 @@ export const useCreateSite = () => {
 						stage: added ? 'second_language_added' : 'second_language_failed',
 					});
 				}
+				if (alreadyActive(activePlugins, 'weglot')) {
+					await updateOption(
+						'extendify_weglot_target_locale',
+						secondLanguage,
+					).catch(() => null);
+				}
 				setData('urlParams', {
 					...useLaunchDataStore.getState().urlParams,
 					multilingual: undefined,

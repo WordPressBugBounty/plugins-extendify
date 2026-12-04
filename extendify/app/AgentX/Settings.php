@@ -92,6 +92,8 @@ class Settings
         $label = self::label($setting, $before);
         // Mixed has no one value to put back, so Undo restores each post's own.
         $each = $setting === 'post_comments' && $before === 'mixed' ? self::postStatuses() : null;
+        // After the write every post is at the value, so count first.
+        $changing = $setting === 'post_comments' ? self::postsNotAt($value) : null;
         $written = self::write($setting, $value);
         if (\is_wp_error($written)) {
             return $written;
@@ -111,7 +113,7 @@ class Settings
             'offered' => array_key_exists($setting, self::current()),
         ];
         // Told no count, the closing line said one post for every post.
-        return $setting === 'post_comments' ? $saved + ['posts' => self::postCount()] : $saved;
+        return $setting === 'post_comments' ? $saved + ['posts' => $changing] : $saved;
     }
 
     private static function read($setting)
@@ -253,13 +255,14 @@ class Settings
             : null;
     }
 
-    private static function postCount()
+    private static function postsNotAt($status)
     {
         global $wpdb;
-        return (int) $wpdb->get_var(
+        return (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$wpdb->posts}
-            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private')"
-        );
+            WHERE post_type = 'post' AND post_status IN ('publish', 'future', 'private') AND comment_status != %s",
+            $status
+        ));
     }
 
     /**

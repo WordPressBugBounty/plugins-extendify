@@ -5,9 +5,9 @@ import {
 	sourceLabel,
 } from '@agentx/chat/ImageSheet';
 import { PRESS } from '@agentx/chat/styles';
+import { attachPick } from '@agentx/lib/attach-pick';
 import { useGeneration } from '@agentx/lib/generation';
-import { countPick } from '@agentx/lib/image-sources';
-import { attachmentFor, uploadImage } from '@agentx/lib/site-images';
+import { uploadImage } from '@agentx/lib/site-images';
 import { useShellStore } from '@agentx/state/shell';
 import { Tooltip } from '@agentx/Tooltip';
 import { createPortal, useEffect, useState } from '@wordpress/element';
@@ -53,10 +53,12 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 			onChange(chosen(await attach()));
 			setPicked(null);
 			setSheet(null);
-		} catch {
+		} catch (error) {
 			setProblem(
-				// translators: Shown on the AI Agent's product form when the image the user picked couldn't be added to the media library.
-				__("Couldn't add that image. Please try again.", 'extendify-local'),
+				error?.reason === 'label'
+					? error.message
+					: // translators: Shown on the AI Agent's product form when the image the user picked couldn't be added to the media library.
+						__("Couldn't add that image. Please try again.", 'extendify-local'),
 			);
 		} finally {
 			setBusy(false);
@@ -74,6 +76,7 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 	const open = (source) => {
 		setProblem('');
 		setPicked(null);
+		generation.setDisclose(false);
 		setOpening((was) => was + 1);
 		setSheet(source);
 	};
@@ -140,11 +143,11 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 								busy={busy}
 								problem={problem}
 								onUse={(choice) =>
-									save(async () => {
-										const image = await attachmentFor('product', choice.image);
-										countPick(choice);
-										return image;
-									})
+									save(() =>
+										attachPick('product', choice, {
+											disclose: generation.disclose,
+										}),
+									)
 								}
 								onFile={(file) => file && save(() => uploadImage(file))}
 								onClose={() => !busy && setSheet(null)}

@@ -1,7 +1,8 @@
 import { siteFrame } from '@agentx/lib/block-box';
+import { useDraftStore } from '@agentx/state/draft';
 import apiFetch from '@wordpress/api-fetch';
 
-// The image library's photos only, so an op can't put just any address on the page.
+// The image library's photos, or a link the user typed, so an op can't put just any address on the page.
 const LIBRARY = 'https://images.unsplash.com/';
 const MOST_SHOWN = 60;
 
@@ -18,7 +19,8 @@ export const photosOnPage = () => {
 
 // The draft takes only media library pictures, so a found photo is uploaded first.
 export const libraryPhoto = async ({ url, alt }) => {
-	if (typeof url !== 'string' || !url.startsWith(LIBRARY)) return null;
+	if (typeof url !== 'string') return null;
+	if (!url.startsWith(LIBRARY)) return linkedPhoto({ url, alt });
 	const response = await fetch(url);
 	if (!response.ok) return null;
 	const blob = await response.blob();
@@ -34,3 +36,18 @@ export const libraryPhoto = async ({ url, alt }) => {
 	const media = await apiFetch({ path: '/wp/v2/media', method: 'POST', body });
 	return media?.id ? { id: media.id, ...(alt && { alt }) } : null;
 };
+
+// The server fetches it, since another site's picture is out of the browser's reach.
+const linkedPhoto = async ({ url, alt }) => {
+	const asked = useDraftStore.getState().request?.asked ?? '';
+	if (!asked.includes(url)) return null;
+	const media = await apiFetch({
+		path: '/extendify/v1/agentx/media/import',
+		method: 'POST',
+		data: { url, ...(alt && { alt }) },
+	});
+	return media?.id ? { id: media.id, ...(alt && { alt }) } : null;
+};
+
+export const isLibraryPhoto = (url) =>
+	typeof url === 'string' && url.startsWith(LIBRARY);

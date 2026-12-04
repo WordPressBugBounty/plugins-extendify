@@ -3,6 +3,7 @@
 	"title": "Bar",
 	"type": "object",
 	"properties": {
-		"icon": { "type": "string" }
+		"icon": { "type": "string" },
+		"title-mobile": { "type": "string" }
 	}
 }

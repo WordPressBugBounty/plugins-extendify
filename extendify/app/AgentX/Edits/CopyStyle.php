@@ -25,11 +25,16 @@ class CopyStyle extends Edit
             ['style', 'color', 'gradient'],
         ],
         'link_color' => [['style', 'elements', 'link']],
-        'type' => [['fontSize'], ['fontFamily'], ['style', 'typography']],
+        'type' => [['fontSize'], ['fontFamily'], ['textShadow'], ['style', 'typography']],
         'spacing' => [['style', 'spacing']],
         'border' => [['borderColor'], ['style', 'border']],
         'shadow' => [['style', 'shadow']],
+        'size' => [['width'], ['height'], ['aspectRatio'], ['scale'], ['sizeSlug']],
     ];
+    // A column's or spacer's width places it in the layout, so only a picture's size is copied.
+    const SIZED = 'core/image';
+    // The block's own CSS, like aspect-ratio: 4 / 3 !important on its img, outranks a copied size.
+    const SIZE_CSS = '/^(?:(?:max|min)-)?(?:width|height|aspect-ratio|object-fit)\s*:/i';
     // A look's style variant, like a button's outline, is a class that no setting holds.
     const STYLE = 'style';
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
@@ -37,20 +42,36 @@ class CopyStyle extends Edit
     public static function apply(array $blocks, array $path, array $args, array $context)
     {
         $from = self::pathOf($blocks, (string) ($args['from'] ?? ''), $context['source']);
-        if ($from === null) {
+        $source = $from === null ? ($context['from'] ?? null) : Tree::blockAt($blocks, $from);
+        if (!$source) {
             return self::refuse('not_found', 'No block on this page or part has the id in from.');
         }
 
         $only = array_values(array_intersect((array) ($args['only'] ?? []), self::parts()));
-        $source = Tree::blockAt($blocks, $from);
         $block = Tree::blockAt($blocks, $path);
+        $pictures = $source['blockName'] === self::SIZED && $block['blockName'] === self::SIZED;
+        if ($only === ['size'] && !$pictures) {
+            return self::refuse('unsupported', 'Only a picture takes another picture\'s size this way.');
+        }
+
         // A whole look pairs inner blocks by place, which only blocks of one kind share.
         if (!$only && $source['blockName'] !== $block['blockName']) {
             return self::refuse('other_kind', 'A whole look comes from a block of its own kind; name settings.');
         }
 
         $copied = $only ? self::withParts($source, $block, $only) : self::copied($source, $block);
+        // Twins pair by place, so a card rebuilt into columns took nothing and read as done.
+        if (!$only && $copied === $block && self::shapeOf($source) !== self::shapeOf($block)) {
+            $why = 'The two are built differently inside, so their looks do not pair up.';
+            return self::refuse('built_differently', $why);
+        }
+
         return ['blocks' => Tree::setAt($blocks, $path, $copied), 'at' => $path, 'block' => $path];
+    }
+
+    private static function shapeOf(array $block)
+    {
+        return [$block['blockName'], array_map([self::class, 'shapeOf'], $block['innerBlocks'] ?? [])];
     }
 
     private static function copied(array $source, array $block)
@@ -76,12 +97,61 @@ class CopyStyle extends Edit
                 continue;
             }
 
+            if ($part === 'size' && ($source['blockName'] !== self::SIZED || $block['blockName'] !== self::SIZED)) {
+                continue;
+            }
+
+            if ($part === 'size' && is_string($attrs['style']['css'] ?? null)) {
+                $left = Css::without($attrs['style']['css'], self::SIZE_CSS);
+                $attrs = self::put($attrs, ['style', 'css'], $left === '' ? null : $left);
+            }
+
             foreach (self::PARTS[$part] as $keys) {
                 $attrs = self::put($attrs, $keys, self::read($source['attrs'], $keys));
             }
         }
 
-        return Style::reattributed($block, $attrs);
+        $changed = Style::reattributed($block, $attrs);
+        return $block['blockName'] === self::SIZED ? self::withFile($changed, $block) : $changed;
+    }
+
+    // Each size slug names another file of the picture, and the save writes it as the figure's size class.
+    private static function withFile(array $changed, array $before)
+    {
+        $slug = $changed['attrs']['sizeSlug'] ?? null;
+        $was = $before['attrs']['sizeSlug'] ?? null;
+        // The editor's save adds this class only while the block has CSS of its own.
+        $unstyled = isset($before['attrs']['style']['css']) && !isset($changed['attrs']['style']['css']);
+        if ($slug === $was && !$unstyled) {
+            return $changed;
+        }
+
+        $id = (int) ($changed['attrs']['id'] ?? 0);
+        $url = $id && $slug && $slug !== $was ? \wp_get_attachment_image_url($id, $slug) : false;
+        return self::withOpening($changed, function ($opening) use ($slug, $was, $url, $unstyled) {
+            $tags = new \WP_HTML_Tag_Processor($opening);
+            if (!$tags->next_tag('figure')) {
+                return $opening;
+            }
+
+            if ($unstyled) {
+                $tags->remove_class('has-custom-css');
+            }
+
+            if ($was && $was !== $slug) {
+                $tags->remove_class('size-' . $was);
+            }
+
+            if ($slug) {
+                $tags->add_class('size-' . $slug);
+            }
+
+            if ($url && $tags->next_tag('img')) {
+                $tags->set_attribute('src', $url);
+            }
+
+            return $tags->get_updated_html();
+        });
     }
 
     private static function parts()

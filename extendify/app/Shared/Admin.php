@@ -21,6 +21,7 @@ use Extendify\Shared\Services\PluginsActivation\Imagify as ImagifyActivation;
 use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation;
 use Extendify\Shared\Services\PluginsActivation\SimplyBook as SimplyBookActivation;
 use Extendify\Shared\Services\PluginsActivation\TranslatePress as TranslatePressActivation;
+use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
 use Extendify\Shared\Services\SiteImages;
 use Extendify\SiteSettings;
 use Extendify\Shared\Controllers\ImageGenerationController;
@@ -169,6 +170,7 @@ class Admin
             MetricoolActivation::class,
             SimplyBookActivation::class,
             TranslatePressActivation::class,
+            WeglotActivation::class,
         ];
 
         $productActivationPlugins = array_map(function ($plugin) use ($activations) {

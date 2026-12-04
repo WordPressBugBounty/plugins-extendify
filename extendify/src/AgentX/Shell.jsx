@@ -34,6 +34,8 @@ const Autosave = () => {
 const PHONE = '(max-width: 782px)';
 // Touch screens point coarse; asking for hover instead would hide Quick Edit from headless browsers.
 const TOUCH = '(pointer: coarse)';
+// A phone turned sideways: wide enough for the desktop layout, too short for its full bar.
+const ROTATED_PHONE = '(pointer: coarse) and (max-height: 500px)';
 
 const useMedia = (media) => {
 	const [matches, setMatches] = useState(
@@ -61,6 +63,7 @@ export const Shell = ({ data }) => {
 	const setSiteView = useShellStore((state) => state.setSiteView);
 	const phone = useMedia(PHONE);
 	const touch = useMedia(TOUCH);
+	const rotatedPhone = useMedia(ROTATED_PHONE);
 	// The phone layout fits the site to the window, so a phone view would only zoom it.
 	useEffect(() => {
 		if (phone) setSiteView('desktop');
@@ -126,7 +129,11 @@ export const Shell = ({ data }) => {
 				slot={
 					slotBanner ? (
 						<Caught where="slot" silent>
-							<SlotNotification />
+							<SlotNotification
+								placement={
+									phone ? 'phone' : rotatedPhone ? 'slot-compact' : 'slot'
+								}
+							/>
 						</Caught>
 					) : null
 				}

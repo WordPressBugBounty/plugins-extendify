@@ -9,6 +9,7 @@ namespace Extendify\AgentX;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\AgentX\Integrations\Masteriyo;
+use Extendify\AgentX\Integrations\Weglot;
 use Extendify\Config;
 use Extendify\PartnerData;
 use Extendify\Shared\Services\Iubenda;
@@ -37,6 +38,9 @@ class Admin
         . '<path d="M7 1.5h3.5V5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
         . '<path d="M10.5 1.5L5.5 6.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
         . '<path d="M9.5 7v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1H5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        . '</svg>';
+    const WORDPRESS_ICON = '<svg class="hidden max-[601px]:block" width="20" height="20" viewBox="-2 -2 24 24" fill="none" aria-hidden="true">'
+        . '<path d="M20 10c0-5.51-4.49-10-10-10C4.48 0 0 4.49 0 10c0 5.52 4.48 10 10 10 5.51 0 10-4.48 10-10zM7.78 15.37L4.37 6.22c.55-.02 1.17-.08 1.17-.08.5-.06.44-1.13-.06-1.11 0 0-1.45.11-2.37.11-.18 0-.37 0-.58-.01C4.12 2.69 6.87 1.11 10 1.11c2.33 0 4.45.87 6.05 2.34-.68-.11-1.65.39-1.65 1.58 0 .74.45 1.36.9 2.1.35.61.55 1.36.55 2.46 0 1.49-1.4 5-1.4 5l-3.03-8.37c.54-.02.82-.17.82-.17.5-.05.44-1.25-.06-1.22 0 0-1.44.12-2.38.12-.87 0-2.33-.12-2.33-.12-.5-.03-.56 1.2-.06 1.22l.92.08 1.26 3.41zM17.41 10c.24-.64.74-1.87.43-4.25.7 1.29 1.05 2.71 1.05 4.25 0 3.29-1.73 6.24-4.4 7.78.97-2.59 1.94-5.2 2.92-7.78zM6.1 18.09C3.12 16.65 1.11 13.53 1.11 10c0-1.3.23-2.48.72-3.59C3.25 10.3 4.67 14.2 6.1 18.09zm4.03-6.63l2.58 6.98c-.86.29-1.76.45-2.71.45-.79 0-1.57-.11-2.29-.33.81-2.38 1.62-4.74 2.42-7.1z" fill="currentColor"/>'
         . '</svg>';
     const BAR_LINK = 'flex items-center gap-1.5 px-3 text-agentx-inverse-ink no-underline hover:bg-agentx-inverse-hover hover:text-agentx-inverse-accent focus-visible:bg-agentx-inverse-hover focus-visible:text-agentx-inverse-accent';
     // phpcs:enable Generic.Files.LineLength.TooLong
@@ -112,6 +116,7 @@ class Admin
                 'settings' => Settings::current(),
                 'screens' => Screens::all(),
                 'drafts' => Screens::unpublished(),
+                'maxUpload' => \wp_max_upload_size(),
                 'blockTitles' => self::blockTitles(),
                 'profile' => Profile::current(),
                 'business' => BusinessInfo::current(),
@@ -341,6 +346,7 @@ class Admin
             BlockIds::stamp();
             ProductParts::mark();
             CourseParts::mark();
+            Weglot::showSwitcher();
             Draft::show();
             // A first load plays the fade-ins; the shell's reloads would replay them, unless they show one.
             if (($preview || $logo || isset($query[Draft::PARAM])) && !isset($query[Animations::PARAM])) {
@@ -429,6 +435,8 @@ class Admin
             'type' => $post ? $post->post_type : null,
             'kind' => self::pageKind(),
             'title' => $title !== '' ? $title : self::plain(\wp_get_document_title()),
+            // A page builder's page lists no blocks either, but it holds content.
+            'empty' => $post !== null && trim((string) $post->post_content) === '',
         ];
     }
 
@@ -464,11 +472,12 @@ class Admin
         $edit = $post instanceof \WP_Post ? \get_edit_post_link($post->ID) : '';
         // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- constant markup
         // phpcs:disable Generic.Files.LineLength.TooLong -- class lists in markup
+        // max-[601px] is WordPress's 600px-and-below, where themes expect the admin bar to scroll away.
         ?>
 <div class="extendify-agentx">
     <nav
         id="extendify-agentx-toolbar"
-        class="fixed inset-x-0 top-0 z-99999 flex h-11.5 items-stretch justify-between bg-agentx-inverse font-agentx text-[13px] leading-none text-agentx-inverse-ink md:h-8"
+        class="fixed inset-x-0 top-0 z-99999 flex h-11.5 max-[601px]:absolute max-[601px]:overflow-x-clip items-stretch justify-between bg-agentx-inverse font-agentx text-[13px] leading-none text-agentx-inverse-ink md:h-8"
         aria-label="<?php echo \esc_attr__('AI Agent', 'extendify-local'); ?>">
         <a
             id="extendify-agentx-open"
@@ -484,20 +493,21 @@ class Admin
             <?php if ($edit) : ?>
                 <a href="<?php echo \esc_url($edit); ?>" target="_blank" rel="noopener noreferrer" class="<?php echo self::BAR_LINK; ?>">
                     <?php echo self::PENCIL_ICON; ?>
-                    <?php
+                    <span class="max-[601px]:sr-only"><?php
                     // translators: Link on the toolbar atop the website that opens this page in the WordPress block editor.
                     echo \esc_html__('Block Editor', 'extendify-local');
-                    ?>
-                    <?php echo self::NEW_TAB_ICON; ?>
+                    ?></span>
+                    <span class="flex max-[601px]:hidden"><?php echo self::NEW_TAB_ICON; ?></span>
                     <span class="sr-only"><?php echo \esc_html__('(opens in a new tab)', 'extendify-local'); ?></span>
                 </a>
             <?php endif; ?>
             <a href="<?php echo \esc_url(\admin_url()); ?>" target="_blank" rel="noopener noreferrer" class="<?php echo self::BAR_LINK; ?>">
-                <?php
+                <?php echo self::WORDPRESS_ICON; ?>
+                <span class="max-[601px]:sr-only"><?php
                 // translators: Link on the toolbar atop the website that opens the WordPress dashboard.
                 echo \esc_html__('WP Admin', 'extendify-local');
-                ?>
-                <?php echo self::NEW_TAB_ICON; ?>
+                ?></span>
+                <span class="flex max-[601px]:hidden"><?php echo self::NEW_TAB_ICON; ?></span>
                 <span class="sr-only"><?php echo \esc_html__('(opens in a new tab)', 'extendify-local'); ?></span>
             </a>
         </div>
@@ -657,6 +667,7 @@ class Admin
                 'settings' => Settings::current(),
                 'screens' => Screens::all(),
                 'drafts' => Screens::unpublished(),
+                'maxUpload' => \wp_max_upload_size(),
                 'blockTitles' => self::blockTitles(),
                 'profile' => Profile::current(),
                 'business' => BusinessInfo::current(),

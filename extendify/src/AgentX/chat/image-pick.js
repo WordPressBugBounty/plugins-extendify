@@ -1,9 +1,9 @@
 import { SHEET_SOURCES } from '@agentx/chat/ImageSheet';
 import { sampleImages } from '@agentx/demo/sample-images';
+import { attachPick } from '@agentx/lib/attach-pick';
 import { noteChange } from '@agentx/lib/card-changes';
 import { foundPhotos } from '@agentx/lib/find-photo';
 import { useGeneration } from '@agentx/lib/generation';
-import { countPick } from '@agentx/lib/image-sources';
 import {
 	addBlockImage,
 	attachmentFor,
@@ -17,13 +17,32 @@ import {
 import { chooseOn, useChooseStore } from '@agentx/state/choose-image';
 import { useSavedImageStore } from '@agentx/state/saved-image';
 import { flushSync, useEffect, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 const failure = (error) => {
+	if (error?.reason === 'label') return error.message;
 	if (error?.reason === 'shared') {
 		return __(
 			'This image is in a synced pattern, so it changes everywhere the pattern is used. Choose the image again to go ahead.',
 			'extendify-local',
+		);
+	}
+	if (error?.reason === 'too-big') {
+		return sprintf(
+			// translators: Shown on the AI Agent's image card when the chosen image is larger than the site accepts. %1$s is the image's size, %2$s the largest the site takes, like "5 MB" and "2 MB".
+			__(
+				'This image is %1$s, and your site takes images up to %2$s. Choose a smaller one.',
+				'extendify-local',
+			),
+			sizeOf(error.size),
+			sizeOf(error.most),
+		);
+	}
+	if (error?.reason === 'upload' && error.message) {
+		return sprintf(
+			// translators: Shown on the AI Agent's image card when WordPress refused the upload. %s is WordPress's own reason, like a file too large for the server.
+			__("Couldn't upload it: %s", 'extendify-local'),
+			error.message,
 		);
 	}
 	return error?.reason === 'upload'
@@ -32,6 +51,8 @@ const failure = (error) => {
 		: // translators: Shown in the AI Agent's chat when saving the user's logo or icon failed.
 			__("Couldn't save it. Please try again.", 'extendify-local');
 };
+
+const sizeOf = (bytes) => `${Math.round((bytes / 1048576) * 10) / 10} MB`;
 
 const changedText = (which, place) =>
 	place?.position === 'replace'
@@ -128,8 +149,13 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 		setBusy(true);
 		setProblem('');
 		try {
-			const image = await attach().catch(() => {
-				throw { reason: 'upload' };
+			// Only WordPress's own refusals carry a code; a failed download's "Image 404" is no reason to show.
+			const image = await attach().catch((error) => {
+				if (error?.reason === 'label') throw error;
+				throw {
+					reason: 'upload',
+					message: error?.code ? error.message : undefined,
+				};
 			});
 			const saved = await saveTo(which, block, image, shared, place);
 			setCurrent(image);
@@ -146,6 +172,9 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 		} catch (error) {
 			if (error?.reason === 'shared') setShared(true);
 			setProblem(failure(error));
+			if (error?.reason === 'upload') {
+				useSavedImageStore.setState({ failed: failure(error) });
+			}
 			setBusy(false);
 		}
 	};
@@ -156,22 +185,27 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 			setProblem(failure({ reason: 'upload' }));
 			return;
 		}
+		// The server refuses a file past this before WordPress can say why.
+		const most = window.extAgentXData?.maxUpload;
+		if (most && file.size > most) {
+			const why = failure({ reason: 'too-big', size: file.size, most });
+			setProblem(why);
+			useSavedImageStore.setState({ failed: why });
+			return;
+		}
 		return save(async () =>
 			uploadImage(which === 'icon' ? await squared(file) : file),
 		);
 	};
 
 	const use = (chosen) =>
-		save(async () => {
-			const image = await attachmentFor(which, chosen.image);
-			countPick(chosen);
-			return image;
-		});
+		save(() => attachPick(which, chosen, { disclose: generation.disclose }));
 
 	const openSheet = (source) => {
 		opener.current = openers.current[source];
 		setProblem('');
 		setPicked(null);
+		generation.setDisclose(false);
 		setOpening((was) => was + 1);
 		setSheet(source);
 	};

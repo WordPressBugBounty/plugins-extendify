@@ -163,6 +163,9 @@ export const pluginsActivation = {
 	imagify: {
 		createAccountCallback: createAccount,
 	},
+	weglot: {
+		createAccountCallback: createAccount,
+	},
 	metricool: {
 		createAccountCallback: async ({
 			scriptData,

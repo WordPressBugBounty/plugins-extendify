@@ -12,7 +12,7 @@
 		"i18n:make-pot": "wp i18n make-pot . ./languages/extendify-local.pot --domain=extendify-local --exclude=\"*.json,cypress,lib,src/Designer,designer-dist\" --include=\"*.php,*.js,*.jsx,*.ts,*.tsx\"",
 		"i18n:update-po": "wp i18n update-po ./languages/extendify-local.pot ./languages",
 		"i18n:make-mo": "rm -rf ./languages/php/* && wp i18n make-mo ./languages ./languages/php",
-		"i18n:make-json": "rm -rf ./languages/js/* && wp i18n make-json ./languages ./languages/js --no-purge",
+		"i18n:make-json": "rm -rf ./languages/js/* && wp i18n make-json ./languages ./languages/js",
 		"i18n": "npm run i18n:make-pot && npm run i18n:update-po && npm run i18n:make-mo && npm run i18n:make-json",
 		"lint": "biome check",
 		"lint:fix": "biome check --fix",

@@ -425,6 +425,7 @@ const LOOKUPS = [
 	'read-part',
 	'read-blocks',
 	'read-block',
+	'read-website',
 	'read-colors',
 	'read-design',
 	'read-style',
@@ -870,6 +871,17 @@ const waitsOnCard = (part) =>
 	getToolName(part) !== 'show-plan' &&
 	part.state !== 'output-available';
 
+// A refusal a card then asked about, like moving a picture out of its columns, is settled by the answer.
+const sinceAnswered = (parts) => {
+	const answered = parts.findLastIndex(
+		(part) =>
+			isToolUIPart(part) &&
+			getToolName(part) in CARDS &&
+			part.state === 'output-available',
+	);
+	return parts.slice(answered + 1);
+};
+
 // A failed or refused run already said why; a restored reply ended long ago.
 // A card closed by a button still gets its line; typing over one sends a message instead (sendWrapUp).
 export const wrapsUp = (message) =>
@@ -883,7 +895,9 @@ export const wrapsUp = (message) =>
 			) &&
 			// A plan step ended not done carries its reason, which only the closing line says.
 			(Boolean(message.metadata?.planStep?.notDone) ||
-				!message.parts.some((part) => isToolUIPart(part) && unmade(part)))));
+				!sinceAnswered(message.parts).some(
+					(part) => isToolUIPart(part) && unmade(part),
+				))));
 
 export const nudgesSent = (message) => wrappedUp.get(message.id);
 

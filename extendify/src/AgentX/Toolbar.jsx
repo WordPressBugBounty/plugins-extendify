@@ -1,5 +1,6 @@
 import { CARD_ICONS, PLUGIN_LOGOS } from '@agentx/chat/CardBadge';
 import { startStoreGuide, submit } from '@agentx/chat/conversation';
+import { NewTabMark } from '@agentx/chat/NewTabLink';
 import { PLANS } from '@agentx/chat/proactive';
 import { CLOSE_BASE, GHOST_SMALL, PRESS } from '@agentx/chat/styles';
 import { StorefrontIcon } from '@agentx/guide/icons';
@@ -24,7 +25,6 @@ import {
 	closeSmall,
 	dashboard,
 	drawerLeft,
-	external,
 	Icon,
 	moreVertical,
 	pencil,
@@ -151,16 +151,7 @@ const editorUrl = () => {
 };
 
 const NewTab = () => (
-	<>
-		<Icon
-			icon={external}
-			size={20}
-			className="ms-auto shrink-0 fill-agentx-menu-icon"
-		/>
-		<span className="sr-only">
-			{__('(opens in a new tab)', 'extendify-local')}
-		</span>
-	</>
+	<NewTabMark size={20} className="ms-auto shrink-0 fill-agentx-menu-icon" />
 );
 
 // The button's own window, which the Designer's preview draws inside a frame.

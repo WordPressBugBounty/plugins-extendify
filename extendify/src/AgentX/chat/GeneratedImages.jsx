@@ -1,7 +1,10 @@
+import { AiLabelToggle } from '@agentx/AiLabelToggle';
 import { ImageGrid } from '@agentx/chat/ImageGrid';
 import { LoadMore, useLibrary } from '@agentx/chat/LibraryImages';
 import { SHEET_PRIMARY } from '@agentx/chat/styles';
 import { refreshCredits } from '@agentx/lib/generation';
+import { offersAiLabel } from '@agentx/lib/site-images';
+import { useStampedPreview } from '@shared/hooks/useStampedPreview';
 import { useImageGenerationStore } from '@shared/state/generate-images';
 import { useEffect, useId } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -19,6 +22,10 @@ export const GeneratedImages = ({
 	);
 	const id = useId();
 	const blocked = !prompt.trim() || working || remaining <= 0;
+	const preview = useStampedPreview(
+		made.find((image) => image.id === pickedId)?.url,
+		generation.disclose,
+	);
 	// Draft, Quick Edit and the agent tag what they import, so earlier generations show too.
 	const before = useLibrary({ generated: true, demo });
 
@@ -90,6 +97,9 @@ export const GeneratedImages = ({
 							__('Generate', 'extendify-local')}
 				</button>
 			</div>
+			{offersAiLabel(which) && (
+				<AiLabelToggle generation={generation} className="text-agentx-body" />
+			)}
 			{problem && (
 				<p role="alert" className="m-0 text-agentx-body text-agentx-alert">
 					{problem}
@@ -109,6 +119,7 @@ export const GeneratedImages = ({
 					images={made}
 					pending={working ? 1 : 0}
 					pickedId={pickedId}
+					pickedThumb={generation.disclose ? preview : null}
 					onPick={onPick}
 				/>
 			)}

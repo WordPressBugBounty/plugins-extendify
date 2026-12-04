@@ -1,4 +1,5 @@
 import { CardBadge } from '@agentx/chat/CardBadge';
+import { NewTabMark } from '@agentx/chat/NewTabLink';
 import { CARD_PRIMARY, CARD_SHAPE, OUTLINED } from '@agentx/chat/styles';
 import { WithSwatches } from '@agentx/chat/swatches';
 import { __ } from '@wordpress/i18n';
@@ -10,6 +11,7 @@ export const RowCard = ({
 	icon,
 	logo,
 	action,
+	newTab,
 	dismiss,
 	tone,
 	onAct,
@@ -37,6 +39,7 @@ export const RowCard = ({
 			</button>
 			<button type="button" onClick={onAct} className={CARD_PRIMARY}>
 				<span>{action}</span>
+				{newTab && <NewTabMark size={20} className="shrink-0 fill-current" />}
 			</button>
 		</div>
 	</section>

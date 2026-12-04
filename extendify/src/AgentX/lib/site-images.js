@@ -5,8 +5,10 @@ import { showSaved } from '@agentx/lib/settings';
 import { showCurrent } from '@agentx/lib/show-draft';
 import { markChanged } from '@agentx/state/changed';
 import { useImagesStore } from '@agentx/state/images';
+import { aiAltText, stampAiLabel } from '@shared/lib/ai-label';
 import apiFetch from '@wordpress/api-fetch';
 import { decodeEntities } from '@wordpress/html-entities';
+import { __ } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 
 const IMAGE_SETTING = { logo: 'site_logo', icon: 'site_icon' };
@@ -166,25 +168,66 @@ const EXTENSIONS = {
 	'image/gif': 'gif',
 };
 
-const fileFrom = async (url, name) => {
+const fetched = async (url) => {
 	const response = await fetch(url);
 	if (!response.ok) throw new Error(`Image ${response.status}`);
-	const blob = await response.blob();
+	return response.blob();
+};
+
+const named = (blob, name) => {
 	const type = blob.type || 'image/jpeg';
 	return new File([blob], `${name}.${EXTENSIONS[type] ?? 'jpg'}`, { type });
 };
 
+const unlabelled = () =>
+	Object.assign(
+		new Error(
+			// translators: Shown in the AI Agent when the user asked to label a generated image as AI-generated, but the label couldn't be added, so nothing was saved.
+			__(
+				'Couldn’t add the AI-generated label to this image. Please try again.',
+				'extendify-local',
+			),
+		),
+		{ reason: 'label' },
+	);
+
+const stamped = async (blob) => {
+	const canvas = document.createElement('canvas');
+	const context = canvas.getContext('2d');
+	const bitmap = context && (await createImageBitmap(blob).catch(() => null));
+	if (!bitmap) throw unlabelled();
+	canvas.width = bitmap.width;
+	canvas.height = bitmap.height;
+	context.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	stampAiLabel(context, canvas.width, canvas.height);
+	const result = await new Promise((done) => canvas.toBlob(done, blob.type));
+	if (!result) throw unlabelled();
+	return result;
+};
+
+export const offersAiLabel = (which) => !IMAGE_SETTING[which];
+
 // Kept in its own format, since a canvas re-encode would turn a transparent logo's background black.
-export const attachmentFor = async (which, image) => {
+export const attachmentFor = async (
+	which,
+	image,
+	{ disclose = false } = {},
+) => {
 	const square = image.width && image.width === image.height;
 	if (image.attachment && (which !== 'icon' || square)) return image;
 	const name = { icon: 'site-icon', logo: 'logo' }[which] ?? 'image';
-	const file = await fileFrom(
-		image.url,
+	const stamp = disclose && image.generated && offersAiLabel(which);
+	const blob = await fetched(image.url);
+	const file = named(
+		stamp ? await stamped(blob) : blob,
 		image.generated ? `${name}-ai-generated` : name,
 	);
 	return uploadImage(which === 'icon' ? await squared(file) : file, {
-		alt: image.name,
+		alt:
+			image.generated && (disclose || !offersAiLabel(which))
+				? aiAltText(image.name)
+				: image.name,
 		generated: image.generated,
 	});
 };

@@ -49,6 +49,7 @@ use Extendify\Shared\Services\ForcePluginReinstall;
 use Extendify\Shared\Services\Import\ImagesImporter;
 use Extendify\Shared\Services\PluginRedirectDisabler;
 use Extendify\Shared\Services\PluginsActivation\SimplyBook;
+use Extendify\Shared\Services\PluginsActivation\Weglot;
 use Extendify\Shared\Services\VersionMigrator;
 use Extendify\SiteVisibility;
 
@@ -154,6 +155,8 @@ if (!defined('EXTENDIFY_IS_THEME_EXTENDABLE')) {
         PluginFacts::watch();
         // An MCP client's course writes arrive before its token logs a user in.
         CoursePrice::register();
+        // Weglot registers no abilities until a site opts in.
+        Weglot::register();
     }
 
     // A token request carries no session and would fail the capability check.

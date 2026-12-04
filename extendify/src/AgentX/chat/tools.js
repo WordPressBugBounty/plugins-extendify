@@ -4,6 +4,7 @@ import { INLINE } from '@agentx/chat/inline';
 import { afterInstall } from '@agentx/chat/plugin-nudges';
 import { abilityOf, asks, readOnly, runAbility } from '@agentx/lib/abilities';
 import { BLOCK, centerBlock } from '@agentx/lib/block-box';
+import { readRules, tryStyle } from '@agentx/lib/css-rules';
 import { readChanges } from '@agentx/lib/draft';
 import { editBlocks } from '@agentx/lib/edit-blocks';
 import { leavesShell, pageUrl } from '@agentx/lib/follow-site';
@@ -30,14 +31,19 @@ import {
 } from '@agentx/lib/pages';
 import { blockById, containerOf, focusBlock } from '@agentx/lib/pick-block';
 import { canInstall, installPlugin, searchPlugins } from '@agentx/lib/plugins';
+import { readWebsite } from '@agentx/lib/read-website';
 import { replaceText } from '@agentx/lib/replace-text';
 import { readDesign, readStyle, restyleSite } from '@agentx/lib/restyle';
 import { revertChange } from '@agentx/lib/revert-change';
 import { saveSetting } from '@agentx/lib/settings';
 import { siteColors } from '@agentx/lib/site-colors';
 import { currentImage } from '@agentx/lib/site-images';
-import { useDraftStore } from '@agentx/state/draft';
-import { revisePlan, showPlan, usePlanStore } from '@agentx/state/plan';
+import {
+	requestTurn,
+	revisePlan,
+	showPlan,
+	usePlanStore,
+} from '@agentx/state/plan';
 import { useSelectionStore } from '@agentx/state/selection';
 import { useSettingsStore } from '@agentx/state/settings';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
@@ -119,11 +125,6 @@ const drawPlan = (input, { toolCallId }) => {
 	return { shown: true };
 };
 
-// One user message is one History change, through every plan and retry it takes.
-const requestTurn = () =>
-	useDraftStore.getState().request?.id ??
-	usePlanStore.getState().plan?.toolCallId;
-
 // The tools the plugin runs; the backend has their descriptions and schemas.
 const pluginTools = {
 	// Its card waits on nothing, so the call ends at once.
@@ -178,9 +179,11 @@ const pluginTools = {
 	'update-setting': ({ setting, value }) =>
 		saveSetting(setting, value, { turn: requestTurn() }),
 	'update-site-visibility': ({ visibility }) =>
-		saveSetting('visibility', visibility),
-	'update-search-indexing': ({ indexing }) => saveSetting('indexing', indexing),
-	'update-canvas': ({ canvas }) => saveSetting('canvas', canvas ?? null),
+		saveSetting('visibility', visibility, { turn: requestTurn() }),
+	'update-search-indexing': ({ indexing }) =>
+		saveSetting('indexing', indexing, { turn: requestTurn() }),
+	'update-canvas': ({ canvas }) =>
+		saveSetting('canvas', canvas ?? null, { turn: requestTurn() }),
 	'create-page': createPage,
 	'create-post': createPost,
 	'set-page-status': changePageStatus,
@@ -211,12 +214,17 @@ const pluginTools = {
 		const doc = siteFrame()?.contentDocument;
 		return Promise.resolve({ blocks: doc ? readBlocks(doc, input) : [] });
 	},
+	'read-rules': (input) =>
+		Promise.resolve(readRules(siteFrame()?.contentDocument, input)),
+	'try-style': (input) =>
+		Promise.resolve(tryStyle(siteFrame()?.contentDocument, input)),
 	'read-block': ({ id }) => {
 		const doc = siteFrame()?.contentDocument;
 		return Promise.resolve(
 			(doc && readBlock(doc, id)) ?? { refused: true, code: 'not_found' },
 		);
 	},
+	'read-website': readWebsite,
 	'select-block': async (input) => selectFound(input),
 	'show-plan': async (input, call) => drawPlan(input, call),
 	'store-guide': () => {
@@ -263,6 +271,9 @@ export const listedTools = () => [
 	inSiteFrame('find-block'),
 	inSiteFrame('read-blocks'),
 	inSiteFrame('read-block'),
+	inSiteFrame('read-rules'),
+	inSiteFrame('try-style'),
+	{ name: 'read-website' },
 	inSiteFrame('select-block'),
 	inSiteFrame('confirm-block'),
 	{ name: 'update-setting' },
@@ -318,6 +329,9 @@ export const readsBack = (name, output) =>
 		'find-block',
 		'read-blocks',
 		'read-block',
+		'read-rules',
+		'try-style',
+		'read-website',
 		'read-changes',
 		'select-block',
 		'ask-question',

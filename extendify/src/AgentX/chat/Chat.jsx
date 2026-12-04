@@ -1690,12 +1690,18 @@ export const Chat = (notices) => {
 									.then(() => box.current?.focus())
 					}
 					// Closed with nothing chosen, it counts as skipped, and no reply is asked for.
+					// A failed upload goes with it, or the agent guessed at what happened.
 					onClose={() =>
 						demo
 							? null
-							: answerCard(card, async () => ({
-									skipped: true,
-								})).then(() => box.current?.focus())
+							: answerCard(card, () => {
+									const { failed } = useSavedImageStore.getState();
+									useSavedImageStore.setState({ failed: null });
+									return Promise.resolve({
+										skipped: true,
+										...(failed && { failed }),
+									});
+								}).then(() => box.current?.focus())
 					}
 					onTyped={(text) => (demo ? null : answerTyped(card, text))}
 				/>

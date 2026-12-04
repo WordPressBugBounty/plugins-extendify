@@ -19,6 +19,7 @@ export const useGeneration = ({ samples, onMade }) => {
 	const [made, setMade] = useState(samples);
 	const [working, setWorking] = useState(false);
 	const [problem, setProblem] = useState('');
+	const [disclose, setDisclose] = useState(false);
 	const request = useRef(null);
 
 	useEffect(() => () => request.current?.abort(), []);
@@ -71,5 +72,7 @@ export const useGeneration = ({ samples, onMade }) => {
 		working,
 		problem,
 		generate,
+		disclose,
+		setDisclose,
 	};
 };

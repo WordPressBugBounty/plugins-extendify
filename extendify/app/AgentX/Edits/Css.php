@@ -70,6 +70,31 @@ class Css extends Edit
         ];
     }
 
+    /**
+     * The block's own CSS without the declarations whose property matches, in the shape merged() writes.
+     */
+    public static function without($css, $property)
+    {
+        $kept = [];
+        foreach (explode('&', (string) $css) as $rule) {
+            $rule = trim($rule);
+            $open = strpos($rule, '{');
+            $head = $open === false ? '' : trim(substr($rule, 0, $open));
+            $body = $open === false ? $rule : trim(substr($rule, $open + 1), " \t\n\r}");
+            $declarations = array_filter(array_map('trim', explode(';', $body)), function ($declaration) use ($property) {
+                return $declaration !== '' && !preg_match($property, $declaration);
+            });
+            if (!$declarations) {
+                continue;
+            }
+
+            $joined = implode('; ', $declarations) . ';';
+            $kept[] = $open === false ? $joined : (($head[0] ?? '') === ':' ? '&' : '& ') . "{$head} { {$joined} }";
+        }
+
+        return trim(implode("\n", $kept));
+    }
+
     // WordPress splits a block's CSS at each &, so a piece's new rule replaces its old one.
     private static function merged($was, $css)
     {

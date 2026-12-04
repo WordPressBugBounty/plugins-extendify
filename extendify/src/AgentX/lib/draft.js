@@ -4,6 +4,7 @@ import { useBusinessStore } from '@agentx/state/business';
 import { markChanged } from '@agentx/state/changed';
 import { useDraftStore } from '@agentx/state/draft';
 import { useSelectionStore } from '@agentx/state/selection';
+import { useSettingsStore } from '@agentx/state/settings';
 import { setAvailableNotifications } from '@notifications/available';
 import apiFetch from '@wordpress/api-fetch';
 
@@ -45,8 +46,9 @@ const send = (path, data = {}, { skip } = {}) => {
 				useBusinessStore.setState({ ...result.business }, true);
 			}
 			if (result?.presets) setPresets(result.presets);
-			// Only a write that put a site setting back answers with a list.
+			// Only a write that put a site setting back answers with a list and the settings.
 			setAvailableNotifications(result?.notifications);
+			if (result?.settings) useSettingsStore.setState(result.settings, true);
 			// The focus stays: the frame's reload checks it still names a block of its kind.
 			if (SHIFTS.includes(path) && result?.changed?.length) {
 				useSelectionStore.setState({ block: null });

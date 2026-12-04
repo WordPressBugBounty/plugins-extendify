@@ -8,6 +8,8 @@ namespace Extendify\AgentX;
 
 defined('ABSPATH') || die('No direct access.');
 
+use Extendify\PartnerData;
+
 class Screens
 {
     private static $option = 'extendify_agentx_screens';
@@ -45,7 +47,41 @@ class Screens
     public static function all()
     {
         $kept = \get_option(self::$option);
-        return array_merge(self::pages(), is_array($kept) && $kept ? $kept : self::fallback());
+        $launch = self::launch();
+        return array_merge(
+            self::pages(),
+            is_array($kept) && $kept ? $kept : self::fallback(),
+            $launch ? [$launch] : []
+        );
+    }
+
+    // "Launch" got a bare refusal: a site on the host's temporary address goes live on a domain of its own.
+    private static function launch()
+    {
+        $urls = html_entity_decode((string) PartnerData::setting('domainSearchURL'), ENT_QUOTES, 'UTF-8');
+        if ($urls === '') {
+            return null;
+        }
+
+        $host = strtolower((string) \wp_parse_url(\home_url(), PHP_URL_HOST));
+        $temporary = array_filter((array) PartnerData::setting('stagingSites'), function ($site) use ($host) {
+            return $site !== '' && strpos($host, strtolower((string) $site)) !== false;
+        });
+        if (!$temporary) {
+            return null;
+        }
+
+        $byLanguage = json_decode($urls, true);
+        $url = is_array($byLanguage) ? ($byLanguage[\get_locale()] ?? $byLanguage['default'] ?? '') : $urls;
+        if (!is_string($url) || $url === '') {
+            return null;
+        }
+
+        return [
+            // translators: Name of the host's page where the site owner gets a domain, which takes their site live.
+            'title' => __('Get a domain to launch your site', 'extendify-local'),
+            'url' => \esc_url_raw(str_replace('{DOMAIN}', rawurlencode(\sanitize_title(\get_bloginfo('name'))), $url)),
+        ];
     }
 
     // A menu link to one of these shows nothing until the page is published.

@@ -1,3 +1,5 @@
+import { sprintf } from '@wordpress/i18n';
+
 const siteLocale = () => window.extSharedData?.wpLanguage?.replace('_', '-');
 
 const RTL_LANGUAGES = new Set(['ar', 'ary', 'fa', 'he', 'ur']);
@@ -67,6 +69,12 @@ const drawPill = (ctx, x, y, fontSize) => {
 	ctx.textBaseline = 'alphabetic';
 	ctx.fillText(label, x + width / 2, y + height / 2 + (ascent - descent) / 2);
 };
+
+export const aiAltText = (alt) =>
+	sprintf(
+		window.extSharedData?.aiImageAltPattern ?? '%s (AI-generated)',
+		alt ?? '',
+	).trim();
 
 export const stampAiLabel = (ctx, width, height) => {
 	const fontSize = Math.max(12, Math.round(Math.min(width, height) * 0.02));

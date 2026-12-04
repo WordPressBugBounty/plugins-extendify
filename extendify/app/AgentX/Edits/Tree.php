@@ -16,6 +16,11 @@ class Tree
     // phpcs:disable PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
     // Each block's id before an edit, carried in its attributes so the new ids can be read after it.
     const MARK = 'extendifyWas';
+    // Holders that keep their blocks in an element inside their own wrapper.
+    const INNER = [
+        'core/cover' => 'wp-block-cover__inner-container',
+        'core/media-text' => 'wp-block-media-text__content',
+    ];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     // Ids count named blocks only, as BlockIds does.
@@ -93,13 +98,10 @@ class Tree
         $slots = array_keys($content, null, true);
         $opening = $slots ? implode('', array_slice($content, 0, $slots[0])) : '';
         $closing = $slots ? implode('', array_slice($content, end($slots) + 1)) : '';
-        // An empty holder, like the column a wrap leaves, is one string, opened and closed around nothing.
         if (!$slots) {
-            $markup = implode('', array_filter($content, 'is_string'));
-            $end = strrpos($markup, '</');
-            $opening = $end === false ? $markup : substr($markup, 0, $end);
-            $closing = $end === false ? '' : substr($markup, $end);
+            list($opening, $closing) = self::aroundNothing($holder);
         }
+
         $glues = [];
         $own = [];
         foreach (array_slice($slots, 1, null, true) as $at => $slot) {
@@ -141,6 +143,30 @@ class Tree
         $holder['innerContent'] = $rebuilt;
         $holder['innerHTML'] = implode('', array_filter($rebuilt, 'is_string'));
         return \parse_blocks(\serialize_blocks(self::setAt($blocks, $parent, $holder)));
+    }
+
+    // An empty holder, like the column a wrap leaves, is one string, opened and closed around nothing.
+    private static function aroundNothing(array $holder)
+    {
+        $markup = implode('', array_filter($holder['innerContent'], 'is_string'));
+        $end = strrpos($markup, '</');
+        if ($end === false) {
+            return [$markup, ''];
+        }
+
+        $inner = self::INNER[$holder['blockName']] ?? null;
+        if (!$inner) {
+            return [substr($markup, 0, $end), substr($markup, $end)];
+        }
+
+        // A block outside the inner container makes the editor read the holder as invalid.
+        $tag = '/<div\b[^>]*\bclass="(?:[^"]*\s)?' . preg_quote($inner, '/') . '(?=[\s"])[^>]*>/';
+        if (preg_match($tag, $markup, $match, PREG_OFFSET_CAPTURE)) {
+            $at = $match[0][1] + strlen($match[0][0]);
+            return [substr($markup, 0, $at), substr($markup, $at)];
+        }
+
+        return [substr($markup, 0, $end) . '<div class="' . $inner . '">', '</div>' . substr($markup, $end)];
     }
 
     public static function mark(array $blocks, $prefix = '')

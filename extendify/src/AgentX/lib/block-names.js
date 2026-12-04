@@ -295,8 +295,12 @@ const NAMES = {
 // translators: The name of a part of the user's web page that the AI Agent has no name for, like one a plugin added.
 const custom = () => _x('Custom block', 'block name', 'extendify-local');
 
+// Themes still save these under names WordPress renamed and no longer registers.
+const RENAMED = { 'core/comments-query-loop': 'core/comments' };
+
 // Any other block the site registered keeps WordPress's own title, already in the site's language.
-const wordpressTitle = (type) => window.extAgentXData?.blockTitles?.[type];
+const wordpressTitle = (type) =>
+	window.extAgentXData?.blockTitles?.[RENAMED[type] ?? type];
 
 export const ownName = (type) => NAMES[type]?.()[0];
 

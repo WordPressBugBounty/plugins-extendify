@@ -592,8 +592,13 @@ const FIELD = 'input:not([type="hidden"]), textarea, select';
 export const pressableAt = (element) => {
 	const control = element?.closest?.(CONTROL);
 	const anchor = element?.closest?.('a[href]');
+	const label = element?.closest?.('label');
 	return (
 		element?.closest?.(FIELD) ??
+		// A checkbox's label is how CSS-only toggles open, like a language switcher.
+		(label?.control?.matches('[type="checkbox"], [type="radio"]')
+			? label
+			: null) ??
 		actionAt(element)?.control ??
 		(control?.form && control.type === 'submit' ? control : null) ??
 		(anchor && linkOf(anchor, []) ? anchor : null)

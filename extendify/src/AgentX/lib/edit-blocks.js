@@ -1,4 +1,4 @@
-import { siteFrame } from '@agentx/lib/block-box';
+import { BLOCK, siteFrame } from '@agentx/lib/block-box';
 import { movedId } from '@agentx/lib/block-ids';
 import {
 	buttonInkLabel,
@@ -8,6 +8,7 @@ import {
 	textInkLabel,
 	themeSettingLabel,
 } from '@agentx/lib/changes';
+import { drawnOf, ruleFor } from '@agentx/lib/css-rules';
 import {
 	choosePalette,
 	chooseThemeSetting,
@@ -17,7 +18,7 @@ import {
 	replaceText,
 	revert,
 } from '@agentx/lib/draft';
-import { libraryPhoto } from '@agentx/lib/library-photo';
+import { isLibraryPhoto, libraryPhoto } from '@agentx/lib/library-photo';
 import { pageInView } from '@agentx/lib/page-in-view';
 import { blockById, looksOf } from '@agentx/lib/pick-block';
 import { showDraft } from '@agentx/lib/show-draft';
@@ -55,6 +56,20 @@ const outerOf = ({ looks, width }) =>
 // An auto margin takes up a wider box's room, which reads as a margin change no style made.
 const followsBox = (from, now) => Math.abs(outerOf(from) - outerOf(now)) < 1;
 
+// The page draws a swapped picture with its media id as a class, so another id there is the old picture.
+const stalePicturesOf = async (swapped) => {
+	const doc = siteFrame()?.contentDocument;
+	if (!doc || !swapped.length) return [];
+	await settledIn(
+		doc,
+		swapped.map(({ block }) => block),
+	).catch(() => {});
+	return swapped.flatMap(({ index, id, block }) => {
+		const img = blockById(doc, block)?.querySelector('img');
+		return img && !img.classList.contains(`wp-image-${id}`) ? [index] : [];
+	});
+};
+
 // What each restyled block shows before and after, so the agent sees what came with what it set, like a theme's padding.
 const shownOf = async (restyled) => {
 	const doc = siteFrame()?.contentDocument;
@@ -66,8 +81,23 @@ const shownOf = async (restyled) => {
 	const first = new Map();
 	for (const each of restyled)
 		if (!first.has(each.id)) first.set(each.id, each);
-	return [...first.values()].flatMap(({ id, type, from, margins }) => {
+	return [...first.values()].flatMap(({ id, type, from, margins, asked }) => {
 		const now = lookOf(doc, id) ?? { looks: {}, width: from.width };
+		const element = blockById(doc, id);
+		// An asked style the page still draws as before names the rule holding it, for the retry.
+		const held = element
+			? (asked ?? [])
+					.filter((property) => from.looks[property] === now.looks[property])
+					.map((property) =>
+						property === 'ink'
+							? {
+									...ruleFor(element.querySelector('img') ?? element, 'filter'),
+									property: 'ink',
+									drawn: now.looks.ink ?? 'unknown',
+								}
+							: ruleFor(drawnOf(element), property),
+					)
+			: [];
 		const moved = !margins && followsBox(from, now);
 		const changed = Object.fromEntries(
 			Object.keys({ ...from.looks, ...now.looks })
@@ -89,8 +119,38 @@ const shownOf = async (restyled) => {
 					}
 				: {};
 		const all = { ...changed, ...drawn };
-		return Object.keys(all).length ? [{ block: id, type, changed: all }] : [];
+		if (!Object.keys(all).length && !held.length) return [];
+		return [{ block: id, type, changed: all, ...(held.length && { held }) }];
 	});
+};
+
+const PROPERTIES = {
+	font_size: ['font-size'],
+	text_color: ['color'],
+	background_color: ['background-color'],
+	line_height: ['line-height'],
+	font_weight: ['font-weight'],
+	letter_spacing: ['letter-spacing'],
+	padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
+};
+const READ = Object.values(PROPERTIES).flat();
+
+// The CSS properties an op asks for, which the after-read checks against what the page draws.
+const askedProperties = (op, styles, css) => {
+	if (op === 'set-style') {
+		return Object.keys(styles ?? {}).flatMap((key) => PROPERTIES[key] ?? []);
+	}
+	if (op === 'set-css' && typeof css === 'string') {
+		const properties = [...css.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/g)].map(
+			([, property]) => property,
+		);
+		return [
+			...properties.filter((property) => READ.includes(property)),
+			// A filter recolors a picture, which only its drawn pixels show.
+			...(properties.includes('filter') ? ['ink'] : []),
+		];
+	}
+	return [];
 };
 
 // Only a block's place and size show these, so one that moved neither didn't land.
@@ -160,6 +220,14 @@ const heldWhy = (op, id) => {
 		: 'The page shows no change: the parts around the block hold its place and size.';
 };
 
+// The columns holding a block, so the agent can offer to move it out above them.
+const heldIn = (id) => {
+	const doc = siteFrame()?.contentDocument;
+	const element = doc && id ? blockById(doc, id) : null;
+	const columns = element?.parentElement?.closest('.wp-block-columns');
+	return columns?.closest(`[${BLOCK}]`)?.getAttribute(BLOCK) ?? null;
+};
+
 // A refusal is the tool's answer, for the agent to explain; any other failure throws and reaches it as an error.
 const refusalOf = (error) =>
 	error?.data?.status >= 400 && error.data.status < 500
@@ -190,12 +258,15 @@ const EDITS = [
 	'add',
 	'replace-image',
 	'set-alt',
+	'set-caption',
 	'rename',
 	'wrap',
 	'stack-columns',
 	'text-on-image',
 	'set-map',
 	'logo-title',
+	'set-menu',
+	'add-header',
 ];
 
 // "$1" names the block op 1 changed or added, and "$1.0" one inside it; neither existed when the ops were written.
@@ -335,13 +406,27 @@ export const editBlocks = async ({
 	let failed = null;
 	let asks = null;
 	const took = [];
+	// Each swap's new media id, for reading what the page draws once it ran.
+	const pictured = [];
 	const checks = ops.map(({ block, moves }) =>
 		WAYS[moves] ? { moves, at: placeOf(block) } : null,
 	);
 	// A photo the backend found comes as an address; without it uploaded, the part keeps its picture.
+	// A link the user gave that won't upload says why, or the turn reads as nothing changed.
+	const uploaded = (image) =>
+		libraryPhoto(image).catch((error) =>
+			isLibraryPhoto(image.url)
+				? null
+				: { failed: error?.message || String(error) },
+		);
 	const photos = ops.map(({ op, image, new: added }) => {
 		if (op === 'replace-image' && image?.url && !image.id) {
-			return libraryPhoto(image).catch(() => null);
+			return uploaded(image);
+		}
+		if (op === 'add' && added?.image?.url && !added.image.id) {
+			return uploaded(added.image).then((got) =>
+				got && !got.failed ? { image: got } : got,
+			);
 		}
 		const wanted = op === 'add' ? added?.images : null;
 		return Array.isArray(wanted) && wanted.length
@@ -424,14 +509,24 @@ export const editBlocks = async ({
 				if (photos[index] !== undefined) {
 					const photo = await photos[index];
 					const got = Array.isArray(photo) ? photo.filter(Boolean) : photo;
+					const failed = [got].flat().find((each) => each?.failed);
+					if (failed) {
+						refused = {
+							refused: `The picture at that link couldn't be added: ${failed.failed}`,
+							code: 'image_import',
+						};
+						break;
+					}
 					if (!got || (Array.isArray(got) && !got.length)) {
 						landed.push(null);
 						moves.push({});
 						continue;
 					}
 					if (Array.isArray(got)) args.new = { ...args.new, images: got };
+					else if (got.image) args.new = { ...args.new, image: got.image };
 					else args.image = got;
 				}
+				if (op === 'replace-image') pictured[index] = args.image?.id;
 				try {
 					const target = targetOf(block, index, landed, moves);
 					const next =
@@ -516,14 +611,36 @@ export const editBlocks = async ({
 		landed.map((id, index) => id && settled(id, index + 1)),
 	);
 	for (const index of unshown) took[index] = false;
+	// A media-and-text swap kept drawing the old photo, and each try read as changed.
+	const stale = await stalePicturesOf(
+		pictured.flatMap((id, index) =>
+			id && took[index] && landed[index]
+				? [{ index, id, block: settled(landed[index], index + 1) }]
+				: [],
+		),
+	);
+	for (const index of stale) took[index] = false;
 	// A change the page didn't take is refused, so the agent never reports it as made.
 	if (!theirs && !took.some(Boolean)) {
 		const why =
 			unshown.length &&
 			heldWhy(ops[unshown[0]], settled(landed[unshown[0]], unshown[0] + 1));
 		if (written) await takeBack(written);
-		return why
-			? { done: [], refused: why, code: 'not_shown' }
+		const columns = why && heldIn(settled(landed[unshown[0]], unshown[0] + 1));
+		if (why) {
+			return {
+				done: [],
+				refused: why,
+				code: 'not_shown',
+				...(columns && { columns }),
+			};
+		}
+		return stale.length
+			? {
+					done: [],
+					refused: 'The page still shows the old picture.',
+					code: 'old_picture',
+				}
 			: {
 					done: [],
 					refused: 'Nothing on the page changed.',
@@ -551,7 +668,8 @@ export const editBlocks = async ({
 			const margins =
 				op === 'copy-style' ||
 				Object.keys(styles ?? {}).some((key) => key.startsWith('margin'));
-			return id ? [{ id, type, from, margins }] : [];
+			const asked = askedProperties(op, styles, ops[index].css);
+			return id ? [{ id, type, from, margins, asked }] : [];
 		}),
 	).catch(() => []);
 	return {

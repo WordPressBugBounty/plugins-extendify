@@ -44,6 +44,7 @@ export const ImageGrid = ({
 	images,
 	pending = 0,
 	pickedId,
+	pickedThumb,
 	currentId,
 	fit = 'cover',
 	empty,
@@ -83,7 +84,10 @@ export const ImageGrid = ({
 							}`}
 						>
 							<img
-								src={image.thumb ?? image.url}
+								src={
+									(image.id === pickedId && pickedThumb) ||
+									(image.thumb ?? image.url)
+								}
 								alt={
 									image.name ||
 									// translators: Names an image without a description in the AI Agent's image sheet.

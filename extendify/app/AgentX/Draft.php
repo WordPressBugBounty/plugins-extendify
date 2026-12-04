@@ -340,8 +340,11 @@ class Draft
             return $result;
         }
 
-        $notifications = self::$settingMoved ? ['notifications' => Availability::now()] : [];
-        return array_merge($state, $result, ['business' => BusinessInfo::current()], $notifications);
+        // The chat keeps each setting's value until told, so it would show the one undone.
+        $settings = self::$settingMoved
+            ? ['notifications' => Availability::now(), 'settings' => Settings::current()]
+            : [];
+        return array_merge($state, $result, ['business' => BusinessInfo::current()], $settings);
     }
 
     // A page changed elsewhere waits for the user to resolve it; a page that's gone drops its edits.
@@ -532,6 +535,10 @@ class Draft
             return self::featurePost($change);
         }
 
+        if (($change['op'] ?? '') === 'add-header') {
+            return self::addHeader($id, $change);
+        }
+
         $op = Ops::of((string) ($change['op'] ?? ''));
         if (!$op) {
             return new \WP_Error('bad_ops', 'No edit has this name.', ['status' => 400]);
@@ -565,7 +572,12 @@ class Draft
             return $shared;
         }
 
-        if ($op::KEEPS_CONTENT && in_array($block['blockName'], ['core/post-content', 'core/template-part'], true)) {
+        // A header or footer can come off a layout; post content would empty the page.
+        $wholePart = $op === Remove::class
+            && $block['blockName'] === 'core/template-part'
+            && in_array($block['attrs']['slug'] ?? '', ['header', 'footer'], true);
+        $holder = in_array($block['blockName'], ['core/post-content', 'core/template-part'], true);
+        if ($op::KEEPS_CONTENT && !$wholePart && $holder) {
             return new \WP_Error('holds_content', 'This block shows content stored elsewhere.', ['status' => 400]);
         }
 
@@ -597,7 +609,12 @@ class Draft
         }
 
         try {
-            $result = $op::apply($blocks, $path, $change, ['source' => $source]);
+            $context = ['source' => $source];
+            if ($op === Edits\CopyStyle::class) {
+                $context['from'] = self::lookFrom((string) ($change['from'] ?? ''), $source);
+            }
+
+            $result = $op::apply($blocks, $path, $change, $context);
             if (\is_wp_error($result)) {
                 return $result;
             }
@@ -642,6 +659,44 @@ class Draft
                 $unpick();
             }
         }
+    }
+
+    // A page with no blocks has none to add beside, so the theme's header goes in at its top.
+    private static function addHeader($id, array $change)
+    {
+        if (!preg_match('/^post:(\d+)$/', $id, $match)) {
+            return new \WP_Error('not_found', 'Name the page by its post id.', ['status' => 404]);
+        }
+
+        // Blocks users who can't edit the page from changing it through the draft.
+        if (!\current_user_can('edit_post', (int) $match[1])) {
+            return new \WP_Error('forbidden', 'This page can\'t be changed by you.', ['status' => 403]);
+        }
+
+        $stored = \parse_blocks(BlockIds::content($id, self::HOOKS) ?? '');
+        foreach ($stored as $block) {
+            if (($block['blockName'] ?? '') === 'core/template-part' && ($block['attrs']['slug'] ?? '') === 'header') {
+                return ['changed' => [], 'ids' => [], 'block' => "{$id}:0"];
+            }
+        }
+
+        $part = \parse_blocks('<!-- wp:template-part ' . \wp_json_encode([
+            'slug' => 'header',
+            'theme' => \get_stylesheet(),
+            'tagName' => 'header',
+        ]) . ' /-->')[0];
+        $blocks = array_merge([$part], $stored);
+        $written = self::writeBlocks($id, $stored, $blocks, [], $change['turn'] ?? '', [[
+            'block' => "{$id}:0",
+            'before' => null,
+            'type' => 'core/template-part',
+            // translators: The site's header, at the top of every page, as named in the list of unsaved changes.
+            'name' => \__('Header', 'extendify-local'),
+            'op' => 'add',
+            'source' => $id,
+            'title' => self::title($id),
+        ]]);
+        return $written + ['ids' => [], 'block' => "{$id}:0"];
     }
 
     // A post's title lives on the post, not in the page that lists it, so it is drafted on its own.
@@ -978,6 +1033,24 @@ class Draft
 
         $was = array_keys(Tree::marks($start) + Tree::marks($blocks));
         return [$source, $stored, $blocks, $path, $scope, $pattern, $was];
+    }
+
+    // A header part can copy a page block's look, read as the frame shows it.
+    private static function lookFrom($id, $source)
+    {
+        $split = strrpos($id, ':');
+        $from = $split === false ? '' : substr($id, 0, $split);
+        if ($from === '' || $from === $source) {
+            return null;
+        }
+
+        // Blocks copying the look of a block in a post the user can't read.
+        if (preg_match('/^post:(\d+)$/', $from, $match) && !\current_user_can('read_post', (int) $match[1])) {
+            return null;
+        }
+
+        $found = self::blockAt($id);
+        return \is_wp_error($found) ? null : Tree::blockAt($found[2], $found[3]);
     }
 
     // One request's writes are one version, so a single Undo takes them all back.

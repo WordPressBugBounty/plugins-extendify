@@ -1,4 +1,5 @@
 import { AI_HOST } from '@constants';
+import { downloadPing } from '@shared/api/wp';
 import { useImageGenerationStore } from '@shared/state/generate-images';
 import { __ } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
@@ -109,15 +110,10 @@ export const generateImage = async (prompt, signal) => {
 };
 
 // Counts the pick for the image library's reports; a failed ping never stops the save.
-export const countPick = ({ source, image }) => {
+export const countPick = ({ source, image, disclose = false }) => {
 	if (!image.requestId) return;
-	fetch(`${AI_HOST}/api/draft/image/download`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(
-			source === 'stock'
-				? { id: image.requestId, source: 'unsplash', unsplashId: image.id }
-				: { id: image.requestId, source: 'ai-generated', disclose: false },
-		),
-	}).catch(() => {});
+	(source === 'stock'
+		? downloadPing(image.requestId, 'unsplash', { unsplashId: image.id })
+		: downloadPing(image.requestId, 'ai-generated', { disclose })
+	).catch(() => {});
 };

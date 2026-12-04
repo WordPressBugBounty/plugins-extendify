@@ -130,17 +130,29 @@ class Image extends Edit
             return self::refuse('not_an_image', 'This block shows a video.');
         }
 
-        $attrs = array_merge($block['attrs'], ['mediaId' => $image['id']]);
-        $changed = self::withOpening($block, function ($opening) use ($image) {
-            $tags = new \WP_HTML_Tag_Processor($opening);
+        // With the media on the right, its figure follows the inner blocks, in a later piece of the markup.
+        $content = $block['innerContent'];
+        foreach ($content as $index => $piece) {
+            if (!is_string($piece)) {
+                continue;
+            }
+
+            $tags = new \WP_HTML_Tag_Processor($piece);
             if (!$tags->next_tag(['class_name' => 'wp-block-media-text__media']) || !$tags->next_tag('img')) {
-                return $opening;
+                continue;
             }
 
             self::pictured($tags, $image);
-            return $tags->get_updated_html();
-        });
-        return array_merge($changed, ['attrs' => $attrs]);
+            $content[$index] = $tags->get_updated_html();
+            return array_merge($block, [
+                'attrs' => array_merge($block['attrs'], ['mediaId' => $image['id']]),
+                'innerContent' => $content,
+                'innerHTML' => implode('', array_filter($content, 'is_string')),
+            ]);
+        }
+
+        // Changing only mediaId left the old photo drawn while the edit reported success.
+        return self::refuse('no_image', 'This block shows no picture to replace.');
     }
 
     private static function pictured(\WP_HTML_Tag_Processor $tags, array $image)

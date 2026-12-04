@@ -1,3 +1,4 @@
+import { AiLabelToggle } from '@agentx/AiLabelToggle';
 import { sampleImages } from '@agentx/demo/sample-images';
 import { BLOCK } from '@agentx/lib/block-box';
 import { setCourseImage } from '@agentx/lib/courses';
@@ -11,6 +12,7 @@ import {
 	attachmentFor,
 	blockImage,
 	libraryImages,
+	offersAiLabel,
 	replaceBlockImage,
 	saveImage,
 	uploadImage,
@@ -35,6 +37,7 @@ import { useBesidePart } from '@agentx/quick-edit/place';
 import { updatePost } from '@agentx/quick-edit/posts';
 import { quietPage } from '@agentx/quick-edit/quiet-page';
 import { useShellStore } from '@agentx/state/shell';
+import { useStampedPreview } from '@shared/hooks/useStampedPreview';
 import { useImageGenerationStore } from '@shared/state/generate-images';
 import {
 	createPortal,
@@ -439,7 +442,7 @@ const Upload = ({ onPick }) => {
 	);
 };
 
-const Generate = ({ generation, picked, onPick }) => {
+const Generate = ({ generation, picked, onPick, offersLabel }) => {
 	const { prompt, setPrompt, made, working, problem, generate } = generation;
 	const { remaining, total } = useImageGenerationStore(
 		(state) => state.imageCredits,
@@ -490,6 +493,12 @@ const Generate = ({ generation, picked, onPick }) => {
 							__('Generate', 'extendify-local')}
 				</button>
 			</div>
+			{offersLabel && (
+				<AiLabelToggle
+					generation={generation}
+					className="text-agentx-quick-edit"
+				/>
+			)}
 			{problem && <p className={NOTE}>{problem}</p>}
 			<Grid images={made} picked={picked} onPick={onPick} />
 		</div>
@@ -555,6 +564,7 @@ export const ImageBar = ({
 	failed = null,
 }) => {
 	const { block, picture, logo, product, course, post } = target;
+	const which = logo ? 'logo' : 'image';
 	// A logo's, product or course photo's, or featured image's alt text is the media library's.
 	const ownAlt = !logo && !product && !course && !post;
 	const [shapes] = useState(() => shapedOf(target).map(drawnShape));
@@ -609,6 +619,13 @@ export const ImageBar = ({
 	};
 	// Here, not in its tab, so switching tabs never throws away a paid image.
 	const generation = useGeneration({ samples: [], onMade: pick });
+	const preview = useStampedPreview(
+		picked?.generated ? picked.url : null,
+		generation.disclose,
+	);
+	useEffect(() => {
+		if (preview) show(picture, preview, target.paint);
+	}, [preview, picture, target.paint]);
 	const looks = {
 		...(shaped && shape !== before.shape && { aspect_ratio: shape }),
 		...(filtered && filter !== before.filter && { duotone: filter || null }),
@@ -692,6 +709,8 @@ export const ImageBar = ({
 		if (logo) return saveImage('logo', image);
 		if (product) return setProductImage(product, image);
 		if (course) return setCourseImage(course, image);
+		const shownAlt =
+			generation.disclose && picked?.generated ? image.name : alt;
 		const restyle = {
 			op: 'set-style',
 			block: target.id,
@@ -711,7 +730,7 @@ export const ImageBar = ({
 		if (!Object.keys(looks).length) {
 			return replaceBlockImage(
 				{ id: target.id, type: target.type },
-				{ ...image, name: alt },
+				{ ...image, name: shownAlt },
 			);
 		}
 		// One edit, so one Undo takes back the picture and its look together.
@@ -722,7 +741,7 @@ export const ImageBar = ({
 							op: 'replace-image',
 							block: target.id,
 							type: target.type,
-							image: { id: image.id, ...(alt && { alt }) },
+							image: { id: image.id, ...(shownAlt && { alt: shownAlt }) },
 						},
 						restyle,
 					]
@@ -760,15 +779,17 @@ export const ImageBar = ({
 		saved.current = pictured || Object.keys(looks).length > 0;
 		onDone();
 		if (!saved.current) return;
+		const { disclose } = generation;
 		try {
 			const image =
 				!pictured || described
 					? null
 					: picked
-						? await attachmentFor(logo ? 'logo' : 'image', {
-								...picked,
-								name: alt || picked.name,
-							})
+						? await attachmentFor(
+								which,
+								{ ...picked, name: alt || picked.name },
+								{ disclose },
+							)
 						: await blockImage({ id: target.id });
 			if (pictured && !described && !image?.id) {
 				throw new Error(
@@ -794,6 +815,7 @@ export const ImageBar = ({
 				countPick({
 					source: picked.stock ? 'stock' : 'generated',
 					image: picked,
+					disclose,
 				});
 			}
 			track('quick-edit-saved', { kind: 'image' });
@@ -833,7 +855,12 @@ export const ImageBar = ({
 		library: <Library picked={picked} onPick={pick} />,
 		upload: <Upload onPick={pick} />,
 		generate: (
-			<Generate generation={generation} picked={picked} onPick={pick} />
+			<Generate
+				generation={generation}
+				picked={picked}
+				onPick={pick}
+				offersLabel={offersAiLabel(which)}
+			/>
 		),
 		stock: <Stock initial={before.alt} picked={picked} onPick={pick} />,
 	}[source];

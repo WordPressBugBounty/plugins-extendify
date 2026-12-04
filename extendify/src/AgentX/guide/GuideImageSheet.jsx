@@ -1,12 +1,7 @@
 import { ImageSheet } from '@agentx/chat/ImageSheet';
+import { attachPick } from '@agentx/lib/attach-pick';
 import { useGeneration } from '@agentx/lib/generation';
-import { countPick } from '@agentx/lib/image-sources';
-import {
-	attachmentFor,
-	currentImage,
-	saveImage,
-	uploadImage,
-} from '@agentx/lib/site-images';
+import { currentImage, saveImage, uploadImage } from '@agentx/lib/site-images';
 import { useGuideStore } from '@agentx/state/guide';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -55,21 +50,19 @@ export const GuideImageSheet = ({ chat, anchor }) => {
 			else await saveImage(which, image);
 			close(true);
 			onDone?.(image);
-		} catch {
+		} catch (error) {
 			setProblem(
-				// translators: Shown in the AI Agent's image sheet when saving the logo or site icon picked from the Site Guide failed.
-				__("Couldn't save it. Please try again.", 'extendify-local'),
+				error?.reason === 'label'
+					? error.message
+					: // translators: Shown in the AI Agent's image sheet when saving the logo or site icon picked from the Site Guide failed.
+						__("Couldn't save it. Please try again.", 'extendify-local'),
 			);
 			setBusy(false);
 		}
 	};
 
 	const use = (chosen) =>
-		keep(async () => {
-			const image = await attachmentFor(which, chosen.image);
-			countPick(chosen);
-			return image;
-		});
+		keep(() => attachPick(which, chosen, { disclose: generation.disclose }));
 
 	const take = (file) => {
 		if (file?.type.startsWith('image/')) return keep(() => uploadImage(file));

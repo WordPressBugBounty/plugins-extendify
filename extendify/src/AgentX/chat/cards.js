@@ -1,5 +1,6 @@
 import { CAPS, profileOf, TONES } from '@agentx/lib/profile';
 import { saveSetting } from '@agentx/lib/settings';
+import { requestTurn } from '@agentx/state/plan';
 import { __, sprintf } from '@wordpress/i18n';
 
 const questionOf = (setting) =>
@@ -40,7 +41,10 @@ export const CARDS = {
 			// translators: Shown on the AI Agent's card of suggested site titles or taglines when saving the user's pick failed.
 			__("Couldn't save it. Please try again.", 'extendify-local'),
 		answer: (value) =>
-			saveSetting(input.setting, value, { waitForFrame: false }),
+			saveSetting(input.setting, value, {
+				waitForFrame: false,
+				turn: requestTurn(),
+			}),
 	}),
 	'ask-question': (part) => ({
 		question: part.input.question,

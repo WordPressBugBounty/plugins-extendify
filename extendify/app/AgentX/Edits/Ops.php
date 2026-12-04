@@ -29,11 +29,13 @@ class Ops
         'add' => Add::class,
         'replace-image' => Image::class,
         'set-alt' => Alt::class,
+        'set-caption' => Caption::class,
         'wrap' => Wrap::class,
         'stack-columns' => Stack::class,
         'text-on-image' => TextOnImage::class,
         'set-map' => Map::class,
         'logo-title' => LogoTitle::class,
+        'set-menu' => Menu::class,
     ];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 

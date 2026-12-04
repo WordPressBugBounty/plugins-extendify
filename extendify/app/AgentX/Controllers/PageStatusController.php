@@ -25,6 +25,23 @@ class PageStatusController
         );
     }
 
+    public static function readPage(\WP_REST_Request $request)
+    {
+        $url = (string) $request->get_param('url');
+        $post = \get_post(PageStatus::find($url));
+        if (!$post) {
+            return new \WP_REST_Response(['url' => $url, 'failed' => true]);
+        }
+
+        $text = \wp_strip_all_tags(\strip_shortcodes($post->post_content));
+        $words = trim(preg_replace(['/[ \t]+/', '/\s*\n\s*/'], [' ', "\n"], $text));
+        return new \WP_REST_Response([
+            'url' => $url,
+            'title' => \get_the_title($post),
+            'words' => mb_substr($words, 0, 6000),
+        ]);
+    }
+
     public static function target(\WP_REST_Request $request)
     {
         $target = PageStatus::target((string) $request->get_param('url'));

@@ -27,6 +27,18 @@ class Abilities
             'masteriyo/course-delete',
             'masteriyo/course-category-list',
         ],
+        'weglot' => [
+            'weglot/add-language',
+            'weglot/add-custom-css',
+            'weglot/get-custom-css',
+            'weglot/set-custom-css',
+            'weglot/clear-custom-css',
+            'weglot/add-switcher',
+            'weglot/get-switchers',
+            'weglot/move-switcher',
+            'weglot/remove-switcher',
+            'weglot/set-auto-switch',
+        ],
     ];
 
     /**

@@ -52,6 +52,14 @@ class Add extends Edit
         }
 
         $new = $args['new'] ?? null;
+        // A gallery holds only pictures, so other blocks placed by one of its pictures go by the gallery.
+        $beside = in_array($position, ['before', 'after'], true) && count($path) > 1;
+        $holder = $beside ? Tree::blockAt($blocks, array_slice($path, 0, -1)) : null;
+        if (($holder['blockName'] ?? '') === 'core/gallery' && ($new['type'] ?? '') !== 'core/image') {
+            $path = array_slice($path, 0, -1);
+            $anchor = $holder;
+        }
+
         $section = is_array($new) && ($new['type'] ?? '') === 'core/group';
         $outside = !in_array($position, ['start', 'end'], true) && count($path) === 1;
         $made = $section ? self::sectionOf($new, $outside ? $anchor : null) : self::made($new);
@@ -63,8 +71,7 @@ class Add extends Edit
         $icon = $made['blockName'] === 'core/social-link';
         $holds = in_array($anchor['blockName'], $link ? self::MENUS : ($icon ? self::ICONS : self::HOLDERS), true);
         $inside = in_array($position, ['start', 'end'], true);
-        // A cover or media-text nests its inner container, so a first block would land outside it.
-        $opens = in_array($anchor['blockName'], ['core/column', 'core/group'], true);
+        $opens = in_array($anchor['blockName'], ['core/column', 'core/group', 'core/cover', 'core/media-text'], true);
         if ($inside && (!$holds || (!$opens && !Tree::named($anchor['innerBlocks'])))) {
             return self::refuse('wrong_place', 'A new block can only go inside a section or column that holds blocks.');
         }
@@ -195,7 +202,7 @@ class Add extends Edit
             && \get_post_type((int) $match[1]) === 'wp_navigation';
     }
 
-    private static function menuLink(array $new, $label)
+    public static function menuLink(array $new, $label)
     {
         $label = \sanitize_text_field(\wp_strip_all_tags($label));
         $title = isset($new['page']) && is_string($new['page']) ? trim($new['page']) : '';
@@ -214,11 +221,15 @@ class Add extends Edit
             ];
         } else {
             $url = isset($new['url']) && is_string($new['url']) ? \esc_url_raw($new['url'], Link::PROTOCOLS) : '';
-            if ($url === '' || $label === '') {
+            $plain = ($new['plain'] ?? false) === true;
+            if ($label === '' || ($url === '' && !$plain)) {
                 return self::refuse('bad_args', 'Send the link\'s words and the page or address it goes to.');
             }
 
-            $attrs = ['label' => $label, 'url' => $url, 'kind' => 'custom'];
+            // Core draws a link with no url as its words alone, with no href to follow.
+            $attrs = $url === ''
+                ? ['label' => $label, 'kind' => 'custom']
+                : ['label' => $label, 'url' => $url, 'kind' => 'custom'];
         }
 
         return self::parsed(\serialize_block([
@@ -283,6 +294,12 @@ class Add extends Edit
                 return self::imageOf($new['image'] ?? null);
             case 'core/gallery':
                 return self::galleryOf($new['images'] ?? null);
+            case 'core/navigation':
+                return Menu::navigationOf($new['links'] ?? null);
+            case 'core/site-logo':
+                $width = (int) ($new['width'] ?? 0);
+                $attrs = $width > 0 ? \wp_json_encode(['width' => $width]) . ' ' : '';
+                return self::parsed("<!-- wp:site-logo {$attrs}/-->");
             case 'core/separator':
                 return self::parsed(
                     "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>"

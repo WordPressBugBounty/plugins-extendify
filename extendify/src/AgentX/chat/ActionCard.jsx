@@ -13,6 +13,7 @@ export const ActionCard = ({ suggestion, onAct, onDismiss }) => {
 			text={text}
 			icon={icon}
 			action={action ?? suggestion.card.button}
+			newTab={suggestion.card.newTab}
 			tone={ACTION_TONE}
 			onAct={onAct}
 			onDismiss={onDismiss}

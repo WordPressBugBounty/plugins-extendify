@@ -63,6 +63,7 @@ export const socialProfilesShape = z.looseObject({
 	instagram: z.string().nullish(),
 	x: z.string().nullish(),
 	tiktok: z.string().nullish(),
+	linkedin: z.string().nullish(),
 });
 export const getProfileShape = z.looseObject({
 	type: z.string(),

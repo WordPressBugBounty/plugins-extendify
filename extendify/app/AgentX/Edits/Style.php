@@ -1250,8 +1250,8 @@ class Style extends Edit
     // Saved markup must match what the editor's save would write, or it marks the block invalid.
     private static function restyled(\WP_Block_Type $type, array $before, array $after)
     {
-        $wrapperBefore = self::output($type, $before['attrs'], false);
-        $wrapperAfter = self::output($type, $after['attrs'], false);
+        $wrapperBefore = self::saved($type, $before['attrs'], false);
+        $wrapperAfter = self::saved($type, $after['attrs'], false);
         $wrappers = [$wrapperBefore, $wrapperAfter];
         $changed = self::withOpening($after, function ($opening) use ($type, $before, $after, $wrappers) {
             list($wrapperBefore, $wrapperAfter) = $wrappers;
@@ -1278,8 +1278,8 @@ class Style extends Edit
 
             $inner = self::INNER[$before['blockName']] ?? null;
             if ($inner && $tags->next_tag($inner)) {
-                $fullBefore = self::output($type, $before['attrs'], true);
-                $fullAfter = self::output($type, $after['attrs'], true);
+                $fullBefore = self::saved($type, $before['attrs'], true);
+                $fullAfter = self::saved($type, $after['attrs'], true);
                 self::swap($tags, self::minus($fullBefore, $wrapperBefore), self::minus($fullAfter, $wrapperAfter));
                 self::quirks($tags, $before, $after, 'inner');
                 if ($before['blockName'] === 'core/image') {
@@ -1305,6 +1305,18 @@ class Style extends Edit
         foreach (array_diff($now, $was) as $class) {
             $tags->add_class($class);
         }
+    }
+
+    // The editor writes a custom text shadow even beside a preset; core's render keeps only the preset.
+    private static function saved(\WP_Block_Type $type, array $attrs, $unskipped)
+    {
+        $made = self::output($type, $attrs, $unskipped);
+        if (isset($attrs['textShadow'], $attrs['style']['typography']['textShadow'])) {
+            $custom = self::output($type, array_diff_key($attrs, ['textShadow' => true]), $unskipped);
+            $made['styles'] += $custom['styles'];
+        }
+
+        return $made;
     }
 
     private static function output(\WP_Block_Type $type, array $attrs, $unskipped)

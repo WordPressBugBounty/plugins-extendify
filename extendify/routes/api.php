@@ -43,6 +43,7 @@ use Extendify\AgentX\Controllers\DesignController as AgentXDesignController;
 use Extendify\AgentX\Controllers\DraftController as AgentXDraftController;
 use Extendify\AgentX\Controllers\GuideController as AgentXGuideController;
 use Extendify\AgentX\Controllers\MapsController as AgentXMapsController;
+use Extendify\AgentX\Controllers\MediaController as AgentXMediaController;
 use Extendify\AgentX\Controllers\PageStatusController as AgentXPageStatusController;
 use Extendify\AgentX\Controllers\PluginsController as AgentXPluginsController;
 use Extendify\AgentX\Controllers\ProfileController as AgentXProfileController;
@@ -63,6 +64,7 @@ use Extendify\Shared\Services\PluginsActivation\SimplyBook as SimplyBookActivati
 use Extendify\Shared\Services\PluginsActivation\TranslatePress as TranslatePressActivation;
 use Extendify\Shared\Services\PluginsActivation\Imagify as ImagifyActivation;
 use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation;
+use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
 
 \add_action(
     'rest_api_init',
@@ -201,7 +203,9 @@ use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation
         ApiRouter::post('/agentx/pages/delete', [AgentXPageStatusController::class, 'delete']);
         ApiRouter::get('/agentx/trash', [AgentXPageStatusController::class, 'trashed']);
         ApiRouter::get('/agentx/find-text', [AgentXPageStatusController::class, 'findText']);
+        ApiRouter::get('/agentx/read-page', [AgentXPageStatusController::class, 'readPage']);
         ApiRouter::post('/agentx/map-preview', [AgentXMapsController::class, 'preview']);
+        ApiRouter::post('/agentx/media/import', [AgentXMediaController::class, 'import']);
         ApiRouter::post('/agentx/trash/restore', [AgentXPageStatusController::class, 'restore']);
         ApiRouter::get('/agentx/plugins', [AgentXPluginsController::class, 'index']);
         ApiRouter::get('/agentx/screens', [AgentXPluginsController::class, 'screens']);
@@ -252,6 +256,10 @@ use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation
         ApiRouter::post(
             MetricoolActivation::createAccountRoute(),
             [MetricoolActivation::class, 'createAccount']
+        );
+        ApiRouter::post(
+            WeglotActivation::createAccountRoute(),
+            [WeglotActivation::class, 'createAccount']
         );
     }
 );

@@ -111,6 +111,7 @@ class StyleLayers
         }
 
         $merged = self::merge([
+            'textShadows' => $saved,
             'vibe' => $found['vibe'] ?? $saved,
             'colors' => $found['colors'] ?? $found['variation'] ?? $saved,
             'fonts' => $found['fonts'] ?? $found['variation'] ?? $saved,
@@ -180,6 +181,11 @@ class StyleLayers
         // A vibe's block styles point at palette slugs, which a color scheme only fills.
         if (in_array('variations', $path, true)) {
             return 'vibe';
+        }
+
+        // Blocks name the site's own shadow presets, so a vibe pick can't drop them.
+        if (array_intersect($path, ['textShadow', 'textShadowPresets'])) {
+            return 'textShadows';
         }
 
         $colors = ['color', 'duotone', 'gradient', 'gradients', 'palette', 'color-scheme', 'inverse-color-scheme'];

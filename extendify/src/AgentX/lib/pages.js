@@ -291,9 +291,31 @@ const madePostIn = (message) =>
 export const lastMadePost = (messages) =>
 	messages.map(madePostIn).findLast(Boolean);
 
-// Publishing the page runs in a reply of its own, which the menu offer after it still names.
-export const lastMadePage = (messages) =>
-	messages.map(createdIn).findLast(Boolean);
+// The rename carries the frame's address, which adds the agent's preview param to the made page's.
+const samePage = (a, b) => {
+	if (!a || !b) return false;
+	const [one, two] = [a, b].map((url) => new URL(url, window.location.href));
+	const id = (url) =>
+		url.searchParams.get('page_id') ?? url.searchParams.get('p');
+	if (id(one) || id(two)) return id(one) === id(two);
+	const path = (url) => url.pathname.replace(/\/$/, '');
+	return one.host === two.host && path(one) === path(two);
+};
+
+// Publishing the page runs in a reply of its own, which the menu offer after it still names,
+// by the name a later rename gave it.
+export const lastMadePage = (messages) => {
+	let page;
+	for (const part of messages.flatMap((message) => message?.parts ?? [])) {
+		if (part.state !== 'output-available' || part.output?.refused) continue;
+		if (part.type === 'tool-create-page') page = part.output;
+		const renamed = part.type === 'tool-rename-page' && part.output?.title;
+		if (page && renamed && samePage(part.input?.url, page.url)) {
+			page = { ...page, title: part.output.title };
+		}
+	}
+	return page;
+};
 
 const STATUS_TOOLS = ['tool-set-page-status', 'tool-confirm-page-status'];
 

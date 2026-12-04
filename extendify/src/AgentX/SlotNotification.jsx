@@ -14,12 +14,12 @@ export const useSlotNotification = () => {
 	return Boolean(notification) && !isDismissedBanner(notification.slug);
 };
 
-export const SlotNotification = () => {
+export const SlotNotification = ({ placement = 'slot' }) => {
 	const shows = useSlotNotification();
 	if (!shows) return null;
 	return (
-		<div className="flex w-full *:flex *:flex-1">
-			<Notification slot={SLOT} placement="slot" />
+		<div className="flex w-full rounded-[inherit] *:flex *:flex-1 *:rounded-[inherit]">
+			<Notification slot={SLOT} placement={placement} />
 		</div>
 	);
 };

@@ -1,5 +1,6 @@
 import { OneButtonCard } from '@agentx/chat/OneButtonCard';
 import { saveSetting } from '@agentx/lib/settings';
+import { requestTurn } from '@agentx/state/plan';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -29,7 +30,9 @@ export const ConfirmLanguage = ({ part, onAnswer }) => {
 				__('Cancel', 'extendify-local')
 			}
 			busy={busy}
-			onPress={() => answer(() => saveSetting('language', value))}
+			onPress={() =>
+				answer(() => saveSetting('language', value, { turn: requestTurn() }))
+			}
 			onDismiss={() => answer(async () => ({ canceled: true }))}
 			demo={Boolean(part.demoState)}
 		/>

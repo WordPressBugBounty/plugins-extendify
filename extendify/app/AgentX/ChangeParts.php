@@ -45,6 +45,7 @@ class ChangeParts
         'text_transform' => [['style', 'typography', 'textTransform']],
         'text_decoration' => [['style', 'typography', 'textDecoration']],
         'text_align' => [['style', 'typography', 'textAlign'], ['textAlign']],
+        'text_shadow' => [['textShadow'], ['style', 'typography', 'textShadow']],
         'padding' => [['style', 'spacing', 'padding']],
         'margin' => [['style', 'spacing', 'margin']],
         'block_gap' => [['style', 'spacing', 'blockGap']],

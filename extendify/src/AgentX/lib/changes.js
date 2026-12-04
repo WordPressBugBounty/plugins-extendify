@@ -176,6 +176,8 @@ const OPS = {
 	'title-shown': () =>
 		// translators: One edit in the AI Agent's list of unsaved changes: the site's name beside its logo in the header shows again.
 		__('Showed the site title', 'extendify-local'),
+	// translators: One edit that set the links in the site's menu, in the AI Agent's list of unsaved changes.
+	menu: () => __('Changed the menu links', 'extendify-local'),
 	// translators: One edit that put a map of a place on the page, in the AI Agent's list of unsaved changes.
 	'add-map': () => __('Added a map', 'extendify-local'),
 	// translators: One edit that changed the place a map on the page shows, or its height, in the AI Agent's list of unsaved changes.
@@ -190,6 +192,12 @@ const OPS = {
 		sprintf(
 			// translators: %s is a kind of block, like Image or Cover. One edit to the description its picture has for screen readers (its alt text), in the AI Agent's list of unsaved changes.
 			__('Changed the %s picture’s description', 'extendify-local'),
+			name,
+		),
+	caption: (name) =>
+		sprintf(
+			// translators: %s is a kind of block, like Image. One edit to the words shown under its picture (its caption), in the AI Agent's list of unsaved changes.
+			__('Changed the %s caption', 'extendify-local'),
 			name,
 		),
 	image: (name) =>

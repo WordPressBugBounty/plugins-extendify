@@ -49,6 +49,11 @@ export const activePlugin = (slug) =>
 		.getState()
 		.plugins.installed.find((plugin) => plugin.slug === slug && plugin.active);
 
+export const setupOf = (slug) =>
+	usePluginsStore
+		.getState()
+		.plugins.setup?.find((plugin) => plugin.slug === slug);
+
 export const searchPlugins = async ({ query }) => {
 	const response = await fetch(
 		addQueryArgs(SEARCH_URL, {
