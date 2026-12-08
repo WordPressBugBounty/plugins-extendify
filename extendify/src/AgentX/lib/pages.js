@@ -14,23 +14,45 @@ import { create } from 'zustand';
 
 const siteFrame = () => document.getElementById('extendify-agentx-site');
 
+// A javascript: or data: address loads same-origin with the shell, running as the admin.
+const loadable = (url) => {
+	try {
+		const page = new URL(url, window.location.origin);
+		return ['http:', 'https:'].includes(page.protocol) ? page.href : null;
+	} catch {
+		return null;
+	}
+};
+
 // The server keeps a draft with this in the agent's own view, so loading it again stays in the agent.
-export const agentPage = (url) =>
-	hasQueryArg(url, 'preview')
-		? addQueryArgs(url, { 'extendify-page-preview': 1 })
-		: url;
+export const agentPage = (url) => {
+	const page = loadable(url);
+	if (!page) return null;
+
+	return hasQueryArg(page, 'preview')
+		? addQueryArgs(page, { 'extendify-page-preview': 1 })
+		: page;
+};
 
 // wp-admin has no site frame, so a page opens in the agent on the site.
-export const agentAt = (url) =>
-	addQueryArgs(agentPage(url), {
-		'extendify-agent': 'open',
-		'extendify-agent-chat': 'open',
-	});
+export const agentAt = (url) => {
+	const page = agentPage(url);
+
+	return page
+		? addQueryArgs(page, {
+				'extendify-agent': 'open',
+				'extendify-agent-chat': 'open',
+			})
+		: null;
+};
 
 export const showInFrame = (url) => {
+	const page = agentPage(url);
+	if (!page) return;
+
 	const frame = siteFrame();
 	expectAgentMove();
-	if (frame) return frame.contentWindow.location.assign(agentPage(url));
+	if (frame) return frame.contentWindow.location.assign(page);
 	window.location.assign(agentAt(url));
 };
 

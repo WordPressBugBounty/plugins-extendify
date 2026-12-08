@@ -206,9 +206,13 @@ const viewWidth = () =>
 const PagePreview = ({ page }) => {
 	const frame = useRef(null);
 	const phone = useShellStore((state) => state.siteView === 'phone');
+	const src = page.demo ? null : agentPage(page.url);
 
 	// At the site's width, or the page lays out narrower than the site does.
 	useEffect(() => scaleSite(frame.current, viewWidth), [phone]);
+
+	// A refused address has nothing to show, and an empty frame reads as a broken page.
+	if (!page.demo && !src) return null;
 
 	return (
 		<section
@@ -225,9 +229,7 @@ const PagePreview = ({ page }) => {
 		>
 			<iframe
 				ref={frame}
-				{...(page.demo
-					? { srcDoc: SAMPLE_PAGE }
-					: { src: agentPage(page.url) })}
+				{...(page.demo ? { srcDoc: SAMPLE_PAGE } : { src })}
 				title={page.title}
 				// Without top navigation, the previewed page can't take the agent away.
 				sandbox="allow-scripts allow-same-origin"

@@ -14,6 +14,7 @@ import { coverLabel, coverMedia } from '@agentx/lib/cover';
 import { sizesDrawn } from '@agentx/lib/css-rules';
 import { pageUrl } from '@agentx/lib/follow-site';
 import { flightTo, flightToSent } from '@agentx/lib/pick-flight';
+import { ownBackgroundOf } from '@agentx/lib/read-anything';
 import { withoutKeys } from '@agentx/quick-edit/part-keys';
 import { useDraftStore } from '@agentx/state/draft';
 import { useNudgeStore } from '@agentx/state/nudges';
@@ -98,11 +99,13 @@ const wideOf = (element) => {
 	return width ? `${Math.round(width)}px` : '';
 };
 
-// How many items each row of a grid or columns shows, which no class on it says.
+const ROWED = ['core/columns', 'core/gallery'];
+
+// How many items each row of a grid, columns or gallery shows, which no class on it says.
 const rowsOf = (element) => {
 	if (
 		!element.classList.contains('is-layout-grid') &&
-		element.getAttribute(BLOCK_TYPE) !== 'core/columns'
+		!ROWED.includes(element.getAttribute(BLOCK_TYPE))
 	) {
 		return '';
 	}
@@ -193,6 +196,43 @@ const inkOf = (element) => {
 	return `#${mean.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
 };
 
+// Only the header's template part wrapper pins it, so its blocks read whether it does.
+const onTopOf = (element) => {
+	const header = element.closest('header.wp-block-template-part');
+	if (!header) return '';
+	const { position } =
+		element.ownerDocument.defaultView.getComputedStyle(header);
+	return ['sticky', 'fixed'].includes(position) ? 'yes' : 'no';
+};
+
+// Only the logo: reading a picture's edges draws it on a canvas.
+const LOGO = 'core/site-logo';
+
+// None when the page itself draws the color.
+const backdropHolderOf = (element) => {
+	const view = element.ownerDocument?.defaultView;
+	for (let node = element; node?.nodeType === 1; node = node.parentElement) {
+		const color = view?.getComputedStyle?.(node).backgroundColor;
+		if (color && !CLEAR.test(color)) return node.closest(`[${BLOCK}]`);
+	}
+	return null;
+};
+
+const ownBackground = (element) => {
+	if (element.getAttribute(BLOCK_TYPE) !== LOGO) return '';
+	const img = element.querySelector('img');
+	return (img && ownBackgroundOf(img)) ?? '';
+};
+
+const backdropOfPicture = (element) => {
+	if (element.getAttribute(BLOCK_TYPE) !== LOGO) return [];
+	const holder = backdropHolderOf(element);
+	return [
+		['backdrop-block', holder?.getAttribute(BLOCK) ?? 'page'],
+		['backdrop-type', holder?.getAttribute(BLOCK_TYPE) ?? ''],
+	];
+};
+
 // A button's look is its link's, not its wrapper's.
 const computedOf = (element, { sizes = false } = {}) => {
 	const target =
@@ -214,9 +254,12 @@ const computedOf = (element, { sizes = false } = {}) => {
 			['wide', wideOf(element)],
 			['rows', rowsOf(element)],
 			['edges', edgesOf(element)],
+			['on-top', onTopOf(element)],
 			['picture', pictureOf(element)],
 			['sizes', sizes && sizesDrawn(element)],
 			['ink', inkOf(target)],
+			['own-background', ownBackground(element)],
+			...backdropOfPicture(element),
 		].filter(([, value]) => value),
 	);
 	return Object.keys(seen).length ? JSON.stringify(seen) : null;

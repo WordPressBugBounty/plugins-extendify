@@ -9,7 +9,7 @@ namespace Extendify\AutoLaunch\Controllers;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\Agent\Controllers\ChatHistoryController;
-use Extendify\AutoLaunch\Services\StoreCurrency;
+use Extendify\AutoLaunch\Services\StoreDefaults;
 use Extendify\PartnerData;
 use Extendify\Shared\DataProvider\ResourceData;
 use Extendify\Shared\Services\AutoUpdate\AutoUpdate;
@@ -92,13 +92,13 @@ class WPController
     }
 
     /**
-     * Set the course and product currency from the site language, before the demo imports price them
+     * Set the store's currency and country before the demo imports price products
      *
      * @return \WP_REST_Response
      */
-    public static function setStoreCurrency()
+    public static function setStoreDefaults()
     {
-        return new \WP_REST_Response(['currency' => StoreCurrency::apply()]);
+        return new \WP_REST_Response(['currency' => StoreDefaults::apply()]);
     }
 
     /**

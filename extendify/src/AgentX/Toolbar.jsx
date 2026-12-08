@@ -575,7 +575,10 @@ export const NotificationBell = () => {
 	);
 };
 
-const MoreMenu = () => {
+const MORE_WORDS = `inline-flex h-9 items-center gap-1 rounded-agentx-header-button border-0 bg-agentx-header-button ps-3 pe-1.5 text-agentx-header-label text-agentx-more-ink ${PRESS} hover:bg-agentx-more-hover aria-expanded:bg-agentx-header-active`;
+const MORE_ICON = `inline-flex size-8 shrink-0 items-center justify-center rounded-agentx-header-button border-0 bg-transparent p-0 text-agentx-brand-ink ${PRESS} hover:bg-agentx-brand-hover aria-expanded:bg-agentx-brand-hover`;
+
+const MoreMenu = ({ compact = false }) => {
 	const id = useId();
 	const [open, setOpen] = useState(false);
 	const [place, setPlace] = useState({});
@@ -635,9 +638,9 @@ const MoreMenu = () => {
 					setEditor(editorUrl());
 					setOpen(!open);
 				}}
-				className={`agentx-focus inline-flex h-9 items-center gap-1 rounded-agentx-header-button border-0 bg-agentx-header-button ps-3 pe-1.5 text-agentx-header-label text-agentx-more-ink ${PRESS} hover:bg-agentx-more-hover aria-expanded:bg-agentx-header-active`}
+				className={`agentx-focus ${compact ? MORE_ICON : MORE_WORDS}`}
 			>
-				<span>
+				<span className={compact ? 'sr-only' : undefined}>
 					{
 						// translators: Button atop the AI Agent that opens a menu of links, like WP Admin, and Close agent.
 						__('More', 'extendify-local')
@@ -786,5 +789,5 @@ const SpreadActions = () => {
 	);
 };
 
-export const Toolbar = ({ spread = false }) =>
-	spread ? <SpreadActions /> : <MoreMenu />;
+export const Toolbar = ({ spread = false, compact = false }) =>
+	spread && !compact ? <SpreadActions /> : <MoreMenu compact={compact} />;

@@ -189,6 +189,7 @@ class Authorize
             'offline' => $request['offline'],
             'resource' => Metadata::resource(),
         ]);
+        Clients::approve($request['client']['id']);
 
         return self::back($request, ['code' => $code]);
     }

@@ -22,6 +22,7 @@ class Presets
         'fontFamilies' => [['typography', 'fontFamilies'], 'fontFamily'],
         'spacing' => [['spacing', 'spacingSizes'], 'size'],
         'shadows' => [['shadow', 'presets'], 'shadow'],
+        'textShadows' => [['typography', 'textShadowPresets'], 'textShadow'],
         'duotones' => [['color', 'duotone'], 'colors'],
     ];
     // Core's own palette and gradients would crowd out the theme's, and the agent offers the theme's look.
@@ -46,13 +47,28 @@ class Presets
     {
         $presets = [];
         foreach (self::KINDS as $kind => list($path, $field)) {
-            $presets[$kind] = self::listed(\wp_get_global_settings($path), $field, $kind);
+            $presets[$kind] = self::known($path) ? self::listed(\wp_get_global_settings($path), $field, $kind) : [];
         }
         $colors = array_slice(array_merge($presets['colors'], self::tints()), 0, self::MOST);
         $presets['colors'] = self::markSaved($colors);
         $presets['defaults'] = self::defaults();
 
         return $presets;
+    }
+
+    // WordPress answers a setting it doesn't know, like text shadows before 7.2, with every setting.
+    private static function known(array $path)
+    {
+        $valid = \WP_Theme_JSON::VALID_SETTINGS;
+        foreach ($path as $key) {
+            if (!is_array($valid) || !array_key_exists($key, $valid)) {
+                return false;
+            }
+
+            $valid = $valid[$key];
+        }
+
+        return true;
     }
 
     // As the frame renders them, since a color scheme being tried changes them from the saved ones.

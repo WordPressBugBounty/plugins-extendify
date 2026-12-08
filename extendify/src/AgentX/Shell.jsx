@@ -114,7 +114,7 @@ export const Shell = ({ data }) => {
 				bell={<NotificationBell />}
 				chatToggle={<ChatToggle />}
 				header={headerFor(header)}
-				toolbar={<Toolbar spread={actions === 'spread'} />}
+				toolbar={<Toolbar spread={actions === 'spread'} compact={phone} />}
 				site={
 					data.showsSite ? (
 						<SiteFrame data={data} inert={Boolean(tool)} />

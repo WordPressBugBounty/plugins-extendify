@@ -8,6 +8,8 @@ import { chevronDown, chevronUp, Icon } from '@wordpress/icons';
 const BAR = 60;
 // Open, the sheet leaves the top tenth of the site in view.
 const OPEN_SHARE = 0.9;
+// The menu sits on the bar, whose taps would also move the sheet.
+const SKIP = '[data-sheet-skip]';
 
 const useSheet = (startOpen) => {
 	const [open, setOpen] = useState(startOpen);
@@ -21,6 +23,7 @@ const useSheet = (startOpen) => {
 	};
 
 	const onPointerDown = (event) => {
+		if (event.target.closest(SKIP)) return;
 		const sheet = event.currentTarget.closest('section');
 		const room = sheet.parentElement.clientHeight;
 		event.currentTarget.setPointerCapture(event.pointerId);
@@ -51,6 +54,7 @@ const useSheet = (startOpen) => {
 
 	// A drag ends in a click too, which would undo where it snapped.
 	const onClick = (event) => {
+		if (event.target.closest(SKIP)) return;
 		const keyboard = event.detail === 0;
 		if (keyboard || !drag.current?.moved) {
 			move(!open, keyboard ? 'key' : 'tap');
@@ -79,7 +83,7 @@ const useSheet = (startOpen) => {
 	};
 };
 
-export const Phone = ({ chat, site, slot, startOpen }) => {
+export const Phone = ({ chat, toolbar, site, slot, startOpen }) => {
 	const { open, height, dragging, handle } = useSheet(startOpen);
 
 	return (
@@ -121,6 +125,9 @@ export const Phone = ({ chat, site, slot, startOpen }) => {
 								__('AI Agent', 'extendify-local')
 							}
 						/>
+						<div data-sheet-skip className="ms-auto flex touch-auto">
+							{toolbar}
+						</div>
 						<button
 							type="button"
 							aria-expanded={open}
@@ -129,7 +136,7 @@ export const Phone = ({ chat, site, slot, startOpen }) => {
 								// translators: Screen reader label for the button on the bar at the bottom of a phone screen that opens and closes the AI Agent's chat.
 								__('AI Agent', 'extendify-local')
 							}
-							className={`agentx-focus ms-auto inline-flex size-8 shrink-0 items-center justify-center rounded-agentx-header-button border-0 bg-transparent p-0 text-agentx-brand-ink ${PRESS} hover:bg-agentx-brand-hover`}
+							className={`agentx-focus inline-flex size-8 shrink-0 items-center justify-center rounded-agentx-header-button border-0 bg-transparent p-0 text-agentx-brand-ink ${PRESS} hover:bg-agentx-brand-hover`}
 						>
 							<Icon
 								icon={open ? chevronDown : chevronUp}

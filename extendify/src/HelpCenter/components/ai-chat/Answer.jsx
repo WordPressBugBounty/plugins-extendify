@@ -2,6 +2,7 @@ import { ErrorMessage } from '@help-center/components/ai-chat/Error';
 import { robot, send } from '@help-center/components/ai-chat/icons';
 import { Rating } from '@help-center/components/ai-chat/Rating';
 import { useAIChatStore } from '@help-center/state/ai-chat';
+import { withSafeLinks } from '@shared/lib/safe-links';
 import { pasteHandler, serialize } from '@wordpress/blocks';
 import { useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -15,9 +16,10 @@ export const Answer = ({ question, answer, reset, error, answerId }) => {
 	const parsedAnswer = pasteHandler({
 		plainText: answer?.replace(/[\r\n]+/g, '<br />') ?? '',
 	});
-	const htmlAnswer = Array.isArray(parsedAnswer)
-		? serialize(parsedAnswer)
-		: parsedAnswer;
+	// Sanitized here rather than at the render: the same string is kept in history.
+	const htmlAnswer = withSafeLinks(
+		Array.isArray(parsedAnswer) ? serialize(parsedAnswer) : parsedAnswer,
+	);
 
 	useEffect(() => {
 		if (!answerId) return;

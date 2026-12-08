@@ -50,7 +50,8 @@ class Frontend
     public function __construct()
     {
         // Feeds and robots.txt reach template_redirect before core dispatches them.
-        \add_action('template_redirect', [$this, 'maybeRender']);
+        // Core's canonical redirect runs at 10 and answers with the hidden page's slug.
+        \add_action('template_redirect', [$this, 'maybeRender'], PHP_INT_MIN);
         \add_action('admin_init', [$this, 'maybeBlockAjax']);
         \add_filter('rest_authentication_errors', [$this, 'guardServedRest']);
         \add_filter('rest_index', [$this, 'maybeTrimRestIndex']);

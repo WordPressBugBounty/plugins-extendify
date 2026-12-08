@@ -566,7 +566,7 @@ export const useCreateSite = () => {
 			if (sells) {
 				// Before the imports, which ask for prices in the store's currency.
 				await apiFetchWithTimeout({
-					path: '/extendify/v1/auto-launch/store-currency',
+					path: '/extendify/v1/auto-launch/store-defaults',
 					method: 'POST',
 				}).catch(() => null);
 			}

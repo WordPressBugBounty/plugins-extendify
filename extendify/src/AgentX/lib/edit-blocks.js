@@ -164,11 +164,44 @@ const LAYOUT = [
 	'aspect_ratio',
 ];
 
-const layoutOnly = ({ op, styles, direct }) => {
+// The CSS counterparts, each changing the block's or its first part's place or size.
+const CSS_LAYOUT = [
+	'display',
+	'grid-template-columns',
+	'grid-template-rows',
+	'flex-direction',
+	'flex-wrap',
+	'width',
+	'min-width',
+	'max-width',
+	'height',
+	'min-height',
+	'max-height',
+];
+// These can leave the first part in place, so alone they never trigger the check.
+const CSS_ARRANGES =
+	/^(?:(?:align|justify|place)-(?:items|content|self)|(?:row-|column-)?gap)$/;
+
+const cssLayoutOnly = (css) => {
+	if (typeof css !== 'string' || /[&{]/.test(css)) return false;
+	const properties = [...css.matchAll(/(?:^|;)\s*([a-z-]+)\s*:/g)].map(
+		([, property]) => property,
+	);
+	return (
+		properties.some((property) => CSS_LAYOUT.includes(property)) &&
+		properties.every(
+			(property) =>
+				CSS_LAYOUT.includes(property) || CSS_ARRANGES.test(property),
+		)
+	);
+};
+
+const layoutOnly = ({ op, styles, css, direct }) => {
+	if (direct) return false;
+	if (op === 'set-css') return cssLayoutOnly(css);
 	const keys = Object.keys(styles ?? {});
 	return (
 		op === 'set-style' &&
-		!direct &&
 		keys.length > 0 &&
 		keys.every((key) => LAYOUT.includes(key))
 	);
@@ -210,6 +243,9 @@ const WIDENS = ['align', 'width'];
 
 // Told only that nothing showed, plan mode kept widening a picture its column held.
 const heldWhy = (op, id) => {
+	if (op.op === 'set-css') {
+		return "The page shows no change: WordPress's own layout for this block overrides the CSS.";
+	}
 	const doc = siteFrame()?.contentDocument;
 	const element = doc && id ? blockById(doc, id) : null;
 	const widens = Object.keys(op.styles ?? {}).some((key) =>

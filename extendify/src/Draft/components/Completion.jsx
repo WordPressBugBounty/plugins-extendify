@@ -1,3 +1,4 @@
+import { withSafeLinks } from '@shared/lib/safe-links';
 import { pasteHandler, serialize } from '@wordpress/blocks';
 import { useRef } from '@wordpress/element';
 
@@ -13,9 +14,13 @@ export const Completion = ({ completion }) => {
 			data-test="completion-input"
 		>
 			{Array.isArray(blocks) ? (
-				<div dangerouslySetInnerHTML={{ __html: serialize(blocks) }} />
+				<div
+					dangerouslySetInnerHTML={{
+						__html: withSafeLinks(serialize(blocks)),
+					}}
+				/>
 			) : (
-				<div dangerouslySetInnerHTML={{ __html: blocks }} />
+				<div dangerouslySetInnerHTML={{ __html: withSafeLinks(blocks) }} />
 			)}
 		</div>
 	);

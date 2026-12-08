@@ -97,7 +97,7 @@ use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
             '/auto-launch/post-type-archive-link',
             [AutoLaunchWPController::class, 'getPostTypeArchiveLink']
         );
-        ApiRouter::post('/auto-launch/store-currency', [AutoLaunchWPController::class, 'setStoreCurrency']);
+        ApiRouter::post('/auto-launch/store-defaults', [AutoLaunchWPController::class, 'setStoreDefaults']);
         ApiRouter::get('/auto-launch/prefetch-assist-data', [AutoLaunchWPController::class, 'prefetchAssistData']);
         ApiRouter::post('/auto-launch/create-navigation', [AutoLaunchWPController::class, 'createNavigationWithMeta']);
         ApiRouter::get('/auto-launch/get-navigation', [AutoLaunchWPController::class, 'getNavigation']);

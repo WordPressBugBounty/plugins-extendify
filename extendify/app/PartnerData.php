@@ -119,6 +119,7 @@ class PartnerData
         'customDesign' => null,
         'customDesignAgent' => null,
         'strings' => [],
+        'pluginConfig' => [],
     ];
 
     // phpcs:disable Generic.Metrics.CyclomaticComplexity.MaxExceeded
@@ -226,6 +227,7 @@ class PartnerData
         self::$config['customDesign'] = ($data['customDesign'] ?? self::$config['customDesign']);
         self::$config['customDesignAgent'] = ($data['customDesignAgent'] ?? self::$config['customDesignAgent']);
         self::$config['strings'] = ($data['strings'] ?? self::$config['strings']);
+        self::$config['pluginConfig'] = ($data['pluginConfig'] ?? self::$config['pluginConfig']);
 
         // Add the job hook to fetch the partner data.
         \add_action('extendify_fetch_partner_data', [self::class, 'fetchPartnerData']);

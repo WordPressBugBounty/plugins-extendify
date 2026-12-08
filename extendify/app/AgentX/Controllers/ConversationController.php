@@ -18,7 +18,6 @@ class ConversationController
     public static function save(\WP_REST_Request $request)
     {
         $saved = Conversation::save($request->get_body());
-        // Nothing reads the chat back, and echoing it doubles a save's transfer.
-        return \is_wp_error($saved) ? $saved : new \WP_REST_Response(['saved' => true]);
+        return \is_wp_error($saved) ? $saved : new \WP_REST_Response($saved);
     }
 }

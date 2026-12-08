@@ -31,6 +31,7 @@ import {
 } from '@agentx/lib/pages';
 import { blockById, containerOf, focusBlock } from '@agentx/lib/pick-block';
 import { canInstall, installPlugin, searchPlugins } from '@agentx/lib/plugins';
+import { readPage, readWp } from '@agentx/lib/read-anything';
 import { readWebsite } from '@agentx/lib/read-website';
 import { replaceText } from '@agentx/lib/replace-text';
 import { readDesign, readStyle, restyleSite } from '@agentx/lib/restyle';
@@ -169,9 +170,14 @@ const pluginTools = {
 		) {
 			return { shown: false, reason: "Only the site's own pages show here." };
 		}
+		const inAgent = agentPage(page.href);
+		if (!inAgent) {
+			return { shown: false, reason: "Only the site's own pages show here." };
+		}
+
 		const arrived = loaded(frame);
 		expectAgentMove();
-		frame.contentWindow.location.assign(agentPage(page.href));
+		frame.contentWindow.location.assign(inAgent);
 		await arrived;
 		return { shown: true };
 	},
@@ -225,6 +231,8 @@ const pluginTools = {
 		);
 	},
 	'read-website': readWebsite,
+	'read-page': readPage,
+	'read-wp': readWp,
 	'select-block': async (input) => selectFound(input),
 	'show-plan': async (input, call) => drawPlan(input, call),
 	'store-guide': () => {
@@ -274,6 +282,8 @@ export const listedTools = () => [
 	inSiteFrame('read-rules'),
 	inSiteFrame('try-style'),
 	{ name: 'read-website' },
+	inSiteFrame('read-page'),
+	{ name: 'read-wp' },
 	inSiteFrame('select-block'),
 	inSiteFrame('confirm-block'),
 	{ name: 'update-setting' },
@@ -332,6 +342,8 @@ export const readsBack = (name, output) =>
 		'read-rules',
 		'try-style',
 		'read-website',
+		'read-page',
+		'read-wp',
 		'read-changes',
 		'select-block',
 		'ask-question',

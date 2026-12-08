@@ -45,6 +45,7 @@ class Style extends Edit
         'border_style' => [['__experimentalBorder', 'style'], null],
         'border_radius' => [['__experimentalBorder', 'radius'], null],
         'shadow' => [['shadow'], 'shadow'],
+        'text_shadow' => [['typography', 'textShadow'], 'text-shadow'],
         'min_height' => [['dimensions', 'minHeight'], null],
         'heading_level' => [null, null],
         'justification' => [null, null],
@@ -86,6 +87,8 @@ class Style extends Edit
     const NUMBER = '/^\d*\.?\d+$/';
     const COLOR = '/^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla)\([0-9.%, \/deg]+\)|transparent|currentcolor)$/i';
     const GRADIENT = '/^(linear|radial)-gradient\([0-9a-z.%#, ()\/-]+\)$/i';
+    const TEXT_SHADOW = '/^(?<layer>((#[0-9a-f]{3,8}|[a-z]+)\s+)?(-?\d*\.?\d+(px|em|rem|ch|ex|vw|vh)?\s*){2,3}'
+        . '(#[0-9a-f]{3,8}|[a-z]+)?)(,\s*(?&layer))*$/i';
     const SIDES = ['top', 'right', 'bottom', 'left'];
     // Where each block keeps its vertical alignment, and the class its save writes for it.
     const VERTICAL = [
@@ -113,6 +116,7 @@ class Style extends Edit
         'border_color' => ['fieldBorderColor'],
     ];
     const FORM = 'wpforms/form-selector';
+    const STICKY = 'ext-header-sticky';
     // A menu link has no color support either; its color is the inline one WordPress's color format writes.
     const MENU_LINKS = ['core/navigation-link', 'core/navigation-submenu'];
     const INLINE_COLOR = '#^<mark\\b[^>]*\\bhas-inline-color\\b[^>]*>(.*)</mark>$#s';
@@ -139,6 +143,12 @@ class Style extends Edit
         $type = \WP_Block_Type_Registry::get_instance()->get_registered($block['blockName']);
         if (!$type) {
             return self::refuse('unsupported', 'This block has no settings the agent can change.');
+        }
+
+        if (array_key_exists('sticky', $styles)) {
+            return count($styles) > 1
+                ? self::refuse('bad_args', 'Send sticky in a set-style of its own.')
+                : self::sticky($blocks, $path, $styles['sticky'], (string) ($context['source'] ?? ''));
         }
 
         $attrs = $block['attrs'];
@@ -256,9 +266,9 @@ class Style extends Edit
         }
 
         if ($setting === 'columns') {
-            return (($block['attrs']['layout']['type'] ?? null) === 'grid')
+            return $block['blockName'] === 'core/gallery' || (($block['attrs']['layout']['type'] ?? null) === 'grid')
                 ? null
-                : self::refuse('unsupported', 'Only a grid has a number of columns.');
+                : self::refuse('unsupported', 'Only a grid or a gallery has a number of columns.');
         }
 
         if (in_array($setting, ['icon_color', 'icon_size'], true)) {
@@ -332,7 +342,7 @@ class Style extends Edit
         }
 
         if ($setting === 'justification') {
-            return self::row($type) === null
+            return self::row($type, $block['attrs']) === null
                 ? self::refuse('unsupported', 'Only a row of blocks lines them up.')
                 : null;
         }
@@ -371,11 +381,12 @@ class Style extends Edit
         return !empty($on);
     }
 
-    // A row the editor lets the user justify: its layout's default type, which layout rendering reads at draw time.
-    private static function row(\WP_Block_Type $type)
+    // A Row group sets flex itself, where core/group's default layout is flow.
+    private static function row(\WP_Block_Type $type, array $attrs = [])
     {
         $layout = $type->supports['layout'] ?? $type->supports['__experimentalLayout'] ?? null;
-        if (!is_array($layout) || ($layout['default']['type'] ?? null) !== 'flex') {
+        $own = $attrs['layout']['type'] ?? null;
+        if (!is_array($layout) || ($own ?? $layout['default']['type'] ?? null) !== 'flex') {
             return null;
         }
 
@@ -522,6 +533,9 @@ class Style extends Edit
 
                 $ref = self::presetRef($value, 'shadow');
                 return $ref === null ? self::badValue($setting) : self::with($attrs, ['shadow'], $ref);
+            case 'text_shadow':
+                $path = ['typography', 'textShadow'];
+                return self::presetOrCustom($attrs, $value, 'textShadow', $path, 'text-shadow', self::TEXT_SHADOW);
             case 'vertical_alignment':
                 if ($name === 'core/cover') {
                     $across = explode(' ', $attrs['contentPosition'] ?? 'center center')[1] ?? 'center';
@@ -704,10 +718,14 @@ class Style extends Edit
                     return self::badValue($setting);
                 }
 
-                $layout['type'] = $layout['type'] ?? self::row($type);
+                $layout['type'] = $layout['type'] ?? self::row($type, $attrs);
                 $layout['justifyContent'] = $value;
                 return array_merge($attrs, ['layout' => $layout]);
             case 'columns':
+                if ($name === 'core/gallery') {
+                    return self::galleryColumns($attrs, $value, $setting);
+                }
+
                 $layout = $attrs['layout'] ?? [];
                 if ($value === null || $value === '') {
                     unset($layout['columnCount']);
@@ -732,6 +750,40 @@ class Style extends Edit
         }
 
         return self::badValue($setting);
+    }
+
+    // Only this class pins the header's wrapper; sticky CSS inside it scrolls away with it.
+    private static function sticky(array $blocks, array $path, $value, $source)
+    {
+        if (!is_bool($value) && $value !== null) {
+            return self::badValue('sticky');
+        }
+
+        $part = preg_match('/^part:(.+)$/', $source, $match) === 1
+            ? \get_block_template($match[1], 'wp_template_part')
+            : null;
+        if (!$part || $part->area !== WP_TEMPLATE_PART_AREA_HEADER) {
+            return self::refuse('unsupported', 'Only the header stays at the top as the page scrolls.');
+        }
+
+        $top = [$path[0]];
+        $block = Tree::blockAt($blocks, $top);
+        $classes = preg_split('/\s+/', (string) ($block['attrs']['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $classes = array_values(array_diff($classes, [self::STICKY]));
+        if ($value === true) {
+            $classes[] = self::STICKY;
+        }
+
+        $attrs = $classes
+            ? array_merge($block['attrs'], ['className' => implode(' ', $classes)])
+            : self::without($block['attrs'], ['className'], []);
+        $changed = array_merge($block, ['attrs' => $attrs]);
+        $type = \WP_Block_Type_Registry::get_instance()->get_registered($block['blockName']);
+        if ($type && self::hasMarkup($block)) {
+            $changed = self::restyled($type, $block, $changed);
+        }
+
+        return ['blocks' => Tree::setAt($blocks, $top, $changed), 'at' => $top, 'block' => $top];
     }
 
     // A color for the links, headings or buttons inside the block, drawn by the elements support when it renders.
@@ -1115,6 +1167,7 @@ class Style extends Edit
             'font-family' => ['typography', 'fontFamilies'],
             'spacing' => ['spacing', 'spacingSizes'],
             'shadow' => ['shadow', 'presets'],
+            'text-shadow' => ['typography', 'textShadowPresets'],
             'duotone' => ['color', 'duotone'],
         ];
         $presets = \wp_get_global_settings($paths[$kind]);
@@ -1457,6 +1510,14 @@ class Style extends Edit
             }
         }
 
+        if ($element === 'wrapper' && $before['blockName'] === 'core/gallery') {
+            foreach (array_merge(['default'], range(1, 8)) as $count) {
+                $toggles["columns-{$count}"] = function ($attrs) use ($count) {
+                    return (string) ($attrs['columns'] ?? 'default') === (string) $count;
+                };
+            }
+        }
+
         if ($element === 'wrapper' && $before['blockName'] === 'core/button') {
             $toggles['has-custom-width'] = function ($attrs) {
                 return !empty($attrs['width']);
@@ -1485,6 +1546,17 @@ class Style extends Edit
                 $tags->add_class($class);
             }
         }
+    }
+
+    // Core's gallery takes 1 to 8 columns in an attribute of its own, not a grid layout.
+    private static function galleryColumns(array $attrs, $value, $setting)
+    {
+        if ($value === null || $value === '') {
+            return self::without($attrs, ['columns'], []);
+        }
+
+        $count = (int) $value;
+        return $count < 1 || $count > 8 ? self::badValue($setting) : array_merge($attrs, ['columns' => $count]);
     }
 
     // A cover keeps its height in attributes of its own, with no block support behind them.

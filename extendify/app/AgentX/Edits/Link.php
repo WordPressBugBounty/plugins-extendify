@@ -38,6 +38,10 @@ class Link extends Edit
             $changed = self::button($block, $url, $newTab);
         } elseif ($name === 'core/image') {
             $changed = self::image($block, $url, $newTab);
+        } elseif ($name === 'core/social-links') {
+            $changed = self::socialRow($block, $url, $newTab);
+        } elseif ($name === 'core/social-link' && $newTab !== null) {
+            $changed = self::refuse('unsupported', 'Only the whole row of social icons opens in a new tab.');
         } elseif (in_array($name, ['core/navigation-link', 'core/navigation-submenu', 'core/social-link'], true)) {
             $changed = self::menuItem($block, $url, $newTab);
         } elseif (in_array($name, self::IN_TEXT, true)) {
@@ -131,6 +135,22 @@ class Link extends Edit
         return self::content(array_merge($block, ['attrs' => $attrs]), $tags->get_updated_html());
     }
 
+    private static function socialRow(array $block, $url, $newTab)
+    {
+        if ($url !== false || $newTab === null) {
+            return self::refuse('no_link', 'A row of social icons has no address of its own; each icon has one.');
+        }
+
+        $attrs = $block['attrs'];
+        if ($newTab) {
+            $attrs['openInNewTab'] = true;
+        } else {
+            unset($attrs['openInNewTab']);
+        }
+
+        return array_merge($block, ['attrs' => $attrs]);
+    }
+
     private static function menuItem(array $block, $url, $newTab)
     {
         $attrs = $block['attrs'];
@@ -143,7 +163,7 @@ class Link extends Edit
             }
         }
 
-        if ($newTab !== null && $block['blockName'] !== 'core/social-link') {
+        if ($newTab !== null) {
             $attrs['opensInNewTab'] = $newTab;
         }
 

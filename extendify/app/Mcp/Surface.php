@@ -75,6 +75,7 @@ class Surface
         'passphrase',
         'passwd',
         'password',
+        'privatekey',
         'secret',
         'signature',
         'token',
@@ -98,6 +99,11 @@ class Surface
      * Minted for the model to hand straight back, single-use, and spent on the next call.
      */
     const OPEN_FIELDS = ['confirm_token'];
+
+    /**
+     * Redacting one would hide the type a client has to send for that field.
+     */
+    const SCHEMA_FIELDS = ['input_schema', 'inputSchema', 'outputSchema'];
 
     const REDACTED = '[redacted]';
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
@@ -573,26 +579,16 @@ class Surface
 
         $kept = [];
         foreach ($value as $name => $item) {
-            $kept[$name] = self::secret($name) && !self::named($item) ? self::REDACTED : self::redact($item);
+            if (in_array((string) $name, self::SCHEMA_FIELDS, true)) {
+                $kept[$name] = $item;
+                continue;
+            }
+
+            // A plugin may keep its key nested, so the whole field goes, not a scalar in it.
+            $kept[$name] = self::secret($name) ? self::REDACTED : self::redact($item);
         }
 
         return $kept;
-    }
-
-    /**
-     * A schema node sits under the field it describes, so list_tools would hide
-     * the type a client has to send for confirm_token.
-     *
-     * @param mixed $value - What one field holds.
-     * @return boolean - Whether it describes named entries rather than holding a credential.
-     */
-    private static function named($value)
-    {
-        if (is_object($value)) {
-            return true;
-        }
-
-        return is_array($value) && $value !== [] && array_keys($value) !== range(0, count($value) - 1);
     }
 
     /**

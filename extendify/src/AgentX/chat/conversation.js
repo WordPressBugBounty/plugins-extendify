@@ -462,6 +462,18 @@ const withoutLookups = (part) => {
 	return { ...part, output: found.length ? { found } : { omitted: true } };
 };
 
+// A restyle's made looks are read only while its reply runs; the card it opens keeps its own copy.
+const RUN_ONLY = { 'restyle-site': ['made', 'styles', 'fonts'] };
+
+const withoutRunOnly = (part) => {
+	const keys = isToolUIPart(part) && RUN_ONLY[getToolName(part)];
+	if (!keys) return part;
+	const input = Object.entries(part.input ?? {}).filter(
+		([key]) => !keys.includes(key),
+	);
+	return { ...part, input: Object.fromEntries(input) };
+};
+
 // A nudge reaches the agent only on the message a click sends, in its metadata.
 const withoutNudges = (messages) =>
 	messages.map((message) => ({
@@ -469,11 +481,16 @@ const withoutNudges = (messages) =>
 		parts: message.parts.filter(({ type }) => type !== 'data-nudge'),
 	}));
 
-const lookupsOnlyIn = (messages, kept) =>
+const fullOnlyIn = (messages, kept) =>
 	messages.map((message) =>
 		message === kept || message.role !== 'assistant'
 			? message
-			: { ...message, parts: message.parts.map(withoutLookups) },
+			: {
+					...message,
+					parts: message.parts.map((part) =>
+						withoutRunOnly(withoutLookups(part)),
+					),
+				},
 	);
 
 // The backend keeps the abilities under this hash, so they go in full only once.
@@ -590,7 +607,7 @@ export const conversation = new Chat({
 						!isProactive(message),
 				)
 				.slice(-RECENT_MESSAGES);
-			// The backend reads lookups only from the reply still running, and a closing line reads none.
+			// The backend reads lookups and made looks only from the reply still running, and a closing line reads none.
 			const running =
 				recent.at(-1)?.role === 'assistant' && !body?.wrapUp
 					? recent.at(-1)
@@ -598,7 +615,7 @@ export const conversation = new Chat({
 			return {
 				body: {
 					id,
-					messages: withoutNudges(lookupsOnlyIn(recent, running)),
+					messages: withoutNudges(fullOnlyIn(recent, running)),
 					siteId,
 					partnerId,
 					tools: listedTools(),
@@ -997,6 +1014,15 @@ const changedBlocks = () => {
 	return [...new Set(blocks)].filter(Boolean);
 };
 
+// A delete's record names no block, so without this the check misses what stayed.
+const deletedInside = () =>
+	changedSinceStart()
+		.filter(
+			({ block, before }) =>
+				!block && before?.slice(before.lastIndexOf(':')).includes('.'),
+		)
+		.map(({ before }) => before);
+
 // The blocks the run changed, as the site shows them once it ended, for the wrap-up's checks.
 const endedParts = (blocks) =>
 	blocks.map(partNow).filter(Boolean).slice(0, MOST_ENDED_PARTS);
@@ -1037,7 +1063,7 @@ export const sendWrapUp = (message, { offered, named }) => {
 	wrapping.set(message.id, ran);
 	const changed = changedBlocks();
 	const parts = endedParts(changed);
-	const sections = endedSections(changed);
+	const sections = endedSections([...changed, ...deletedInside()]);
 	// Set at once, or Autosave saves before the check's edits can join the request's change.
 	useRunStore.setState({ working: true });
 	conversation.sendMessage(undefined, {
@@ -2359,10 +2385,7 @@ for (const card of pendingCards(conversation.messages)) {
 
 // A reply waiting on a card keeps them: answering it after a reload resumes that reply.
 const savedMessages = (messages) =>
-	lookupsOnlyIn(
-		messages,
-		pendingCards(messages).length ? messages.at(-1) : null,
-	);
+	fullOnlyIn(messages, pendingCards(messages).length ? messages.at(-1) : null);
 
 // The server cuts the chat back to this run's first message on the next load.
 const cutRun = () => {
@@ -2384,14 +2407,32 @@ const cutRun = () => {
 	return from ? { from: from.id, plan: shown >= 0, ...started } : null;
 };
 
-const savedBody = () =>
-	JSON.stringify({
-		id: conversation.id,
-		messages: savedMessages(conversation.messages),
-		running: cutRun(),
-	});
+const heldOf = (messages) =>
+	new Map(messages.map((message) => [message.id, keyOf(message)]));
 
-let lastSaved = savedBody();
+// The site's copy of each message; the interrupted note is added at load, not stored.
+let held = heldOf(
+	savedMessages(conversation.messages).filter(
+		(message) => !isInterrupted(message),
+	),
+);
+// Changes when any tab saves, so a save from a tab behind it is refused.
+let rev = saved?.rev ?? null;
+
+const changesNow = () => {
+	const messages = savedMessages(conversation.messages);
+	return {
+		id: conversation.id,
+		rev,
+		order: messages.map(({ id }) => id),
+		changed: messages.filter(
+			(message) => held.get(message.id) !== keyOf(message),
+		),
+		running: cutRun(),
+	};
+};
+
+let lastSent = JSON.stringify(changesNow());
 // One save out at a time, so an older chat never lands after a newer one.
 let saving = false;
 
@@ -2443,16 +2484,31 @@ export const insertStoreGuide = (from) => {
 export const saveConversation = () => {
 	// Mid-stream it would save half a reply, and the stream's end saves again.
 	if (saving || conversation.status === 'streaming') return;
-	const body = savedBody();
-	if (body === lastSaved) return;
-	lastSaved = body;
+	const sent = changesNow();
+	const body = JSON.stringify(sent);
+	if (body === lastSent) return;
+	lastSent = body;
 	saving = true;
 	apiFetch({
 		path: '/extendify/v1/agentx/conversation',
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body,
+		// One text field: firewalls that cap a request's JSON keys refuse a long chat.
+		body: JSON.stringify({ conversation: body }),
 	})
+		.then((answer) => {
+			rev = answer?.rev ?? rev;
+			// Another tab saved first: the next save overwrites what it holds.
+			if (answer?.saved === false) {
+				held = heldOf(answer.messages ?? []);
+				return;
+			}
+			const sentKeys = heldOf(sent.changed);
+			held = new Map(
+				sent.order.map((id) => [id, sentKeys.get(id) ?? held.get(id)]),
+			);
+			lastSent = JSON.stringify({ ...sent, rev, changed: [] });
+		})
 		.catch((error) =>
 			digest({
 				error,

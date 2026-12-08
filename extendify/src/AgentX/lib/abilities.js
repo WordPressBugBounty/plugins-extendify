@@ -18,6 +18,25 @@ export const foundProductName = (id) => found.get(id);
 // WPForms' field types on this site, Pro adding more, named in the site's language.
 export const useFieldTypesStore = create(() => ({ types: null }));
 
+// Plans place forms from this list, which otherwise holds only the forms at page load.
+const listForm = (id, title) => {
+	if (!id || !title) return;
+	const { summary } = usePluginsStore.getState();
+	const forms = summary?.forms?.forms ?? [];
+	const form = { id, title };
+	usePluginsStore.setState({
+		summary: {
+			...summary,
+			forms: {
+				plugin: 'WPForms',
+				forms: forms.some((each) => each.id === id)
+					? forms.map((each) => (each.id === id ? form : each))
+					: [...forms, form],
+			},
+		},
+	});
+};
+
 const FOLLOWS = {
 	'woocommerce/products-query': ({ products = [] }) => {
 		for (const { id, name } of products) if (name) found.set(id, name);
@@ -28,6 +47,11 @@ const FOLLOWS = {
 		deleted && useProductsStore.setState({ [id]: { deleted: true } }),
 	'wpforms/describe-editing-schema': ({ field_types: types }) =>
 		Array.isArray(types) && useFieldTypesStore.setState({ types }),
+	'wpforms/create-form': ({ form_id: id }, { title }) => listForm(id, title),
+	'wpforms/update-form-settings': (
+		{ form_id: id, updated = [] },
+		{ settings },
+	) => updated.includes('form_title') && listForm(id, settings?.form_title),
 };
 
 let asking = null;
@@ -196,7 +220,7 @@ export const runAbility = async (name, given, { confirm = true } = {}) => {
 			),
 		);
 	});
-	FOLLOWS[name]?.(result ?? {});
+	FOLLOWS[name]?.(result ?? {}, input ?? {});
 	if (!reads(ability) && !WATCHED.includes(name)) await showSaved();
 	return result;
 };
