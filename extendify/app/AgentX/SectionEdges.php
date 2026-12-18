@@ -18,8 +18,16 @@ class SectionEdges
     // phpcs:disable PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
     const OFF = 'ext-no-edges';
     const HANDLE = 'extendify-section-edges';
+    const EDGED = '.has-tertiary-background-color:not(.ext-no-edges)';
+    const BESIDE = '.alignfull.has-background:not(.has-tertiary-background-color)';
     const CSS = '.ext-no-edges.ext-no-edges{margin-block:0!important}'
         . '.ext-no-edges.ext-no-edges::before,.ext-no-edges.ext-no-edges::after{content:none!important}';
+    // Edges sit in the room around their section, which shows the page's color, not the neighbor's.
+    const BESIDE_CSS = self::EDGED . '::before,' . self::EDGED . '::after{z-index:1}'
+        . self::BESIDE . ':has(+' . self::EDGED . '){border-bottom:var(--scallop-h) solid transparent;'
+        . 'margin-bottom:calc(-1 * var(--scallop-h))!important}'
+        . self::EDGED . '+' . self::BESIDE . '{border-top:var(--scallop-h) solid transparent;'
+        . 'margin-top:calc(-1 * var(--scallop-h))!important}';
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     /**
@@ -41,7 +49,10 @@ class SectionEdges
     {
         if (!\wp_style_is(self::HANDLE, 'registered')) {
             \wp_register_style(self::HANDLE, false, [], null);
-            \wp_add_inline_style(self::HANDLE, self::CSS);
+            // Without edges the margin rule would zero a margin set on the section beside.
+            $styles = \wp_json_encode(\WP_Theme_JSON_Resolver::get_merged_data()->get_raw_data());
+            $edged = strpos((string) $styles, '--scallop-h') !== false;
+            \wp_add_inline_style(self::HANDLE, self::CSS . ($edged ? self::BESIDE_CSS : ''));
         }
 
         \wp_enqueue_style(self::HANDLE);

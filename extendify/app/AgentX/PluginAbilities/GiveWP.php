@@ -102,11 +102,17 @@ class GiveWP extends Plugin
             return self::missing('campaign');
         }
 
-        $fields = ['title' => 'title', 'short_description' => 'shortDescription', 'goal' => 'goal'];
-        foreach ($fields as $key => $property) {
-            if (isset($input[$key])) {
-                $campaign->$property = $input[$key];
-            }
+        // Model text goes out as plain text, or the campaign page could run its markup.
+        if (isset($input['title'])) {
+            $campaign->title = \sanitize_text_field($input['title']);
+        }
+
+        if (isset($input['short_description'])) {
+            $campaign->shortDescription = \sanitize_textarea_field($input['short_description']);
+        }
+
+        if (isset($input['goal'])) {
+            $campaign->goal = $input['goal'];
         }
 
         if (isset($input['goal_type'])) {

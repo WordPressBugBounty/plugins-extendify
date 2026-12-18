@@ -13,6 +13,13 @@ export const NewTabMark = ({ size, className }) => (
 	</>
 );
 
+export const InlineNewTabMark = () => (
+	<NewTabMark
+		size={14}
+		className="ms-0.5 inline-block fill-current align-[-2px]"
+	/>
+);
+
 // Leaving the shell drops the conversation, so links open in a new tab.
 export const NewTabLink = ({ children, className = '', ...link }) => (
 	<a
@@ -22,9 +29,6 @@ export const NewTabLink = ({ children, className = '', ...link }) => (
 		className={`agentx-focus rounded-xs ${className}`}
 	>
 		{children}
-		<NewTabMark
-			size={14}
-			className="ms-0.5 inline-block fill-current align-[-2px]"
-		/>
+		<InlineNewTabMark />
 	</a>
 );

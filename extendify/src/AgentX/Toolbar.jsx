@@ -1,6 +1,6 @@
 import { CARD_ICONS, PLUGIN_LOGOS } from '@agentx/chat/CardBadge';
 import { startStoreGuide, submit } from '@agentx/chat/conversation';
-import { NewTabMark } from '@agentx/chat/NewTabLink';
+import { InlineNewTabMark, NewTabMark } from '@agentx/chat/NewTabLink';
 import { PLANS } from '@agentx/chat/proactive';
 import { CLOSE_BASE, GHOST_SMALL, PRESS } from '@agentx/chat/styles';
 import { StorefrontIcon } from '@agentx/guide/icons';
@@ -15,6 +15,13 @@ import { useRunStore } from '@agentx/state/run';
 import { forgetMinimized, useShellStore } from '@agentx/state/shell';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 import { Tooltip } from '@agentx/Tooltip';
+import { useAvailableStore } from '@notifications/available';
+import { iconFor } from '@notifications/icons';
+import { resolveNotificationLink } from '@notifications/notification-link';
+import { notificationsIn } from '@notifications/selection';
+import { fillsSlot, SLOTS } from '@notifications/slots';
+import { useNotificationsStore } from '@notifications/state';
+import { siteHost } from '@shared/lib/site-host';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
@@ -28,6 +35,7 @@ import {
 	Icon,
 	moreVertical,
 	pencil,
+	tip,
 } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 
@@ -209,12 +217,44 @@ const ImagifyLogo = ({ className }) => {
 	);
 };
 
+// The agent runs on the front end, where a wp-admin-relative link would 404.
+const taskHref = (notification) => {
+	const { href } = resolveNotificationLink(notification, siteHost());
+	try {
+		return new URL(href, window.extSharedData?.adminUrl).href;
+	} catch {
+		return href;
+	}
+};
+
+const taskIcons = new Map();
+// One component per icon name, so a re-render doesn't remount the row's icon.
+const taskIcon = (name) => {
+	if (!taskIcons.has(name)) {
+		taskIcons.set(name, ({ className }) => (
+			<Icon
+				icon={iconFor(name) ?? tip}
+				className={`fill-current ${className}`}
+			/>
+		));
+	}
+	return taskIcons.get(name);
+};
+
 // The store guide, when WooCommerce is active and the user can manage it, and the setup still open after the site's first day.
 
 export const NotificationBell = () => {
 	const id = useId();
 	const store = useStoreGuideStore();
 	const working = useRunStore((state) => state.working);
+	const available = useAvailableStore((state) => state.notifications);
+	const {
+		dismissBanner,
+		restoreBanner,
+		isDismissedBanner,
+		recordNotificationView,
+		recordNotificationClick,
+	} = useNotificationsStore();
 	const [open, setOpen] = useState(false);
 	const [place, setPlace] = useState({});
 	const [cleared, setClearedIds] = useState(readCleared);
@@ -232,10 +272,19 @@ export const NotificationBell = () => {
 		state.chatDemo?.bell ? 0 : (state.chatDemo?.waiting ?? 0),
 	);
 	const quota = demoBell?.[QUOTA_ITEM] ?? imagifyQuotaNote();
-	const isCleared = (item) => cleared[item] && !demoBell?.[item];
 	const storeListed = storeNotified();
+	const tasks = notificationsIn(
+		SLOTS.TASK_CENTER,
+		demoBell?.[SLOTS.TASK_CENTER] ?? available,
+	).filter((notification) => fillsSlot(SLOTS.TASK_CENTER, notification));
+	const isTask = (item) => tasks.some(({ slug }) => slug === item);
+	const isCleared = (item) =>
+		isTask(item)
+			? !demoBell && isDismissedBanner(item)
+			: cleared[item] && !demoBell?.[item];
 	const unread =
 		demoWaiting +
+		tasks.filter(({ slug }) => !isCleared(slug)).length +
 		Number(storeListed && !isCleared(STORE_ITEM)) +
 		Number(Boolean(quota) && !isCleared(QUOTA_ITEM)) +
 		outstandingNudges().filter(({ id: nudge }) => !isCleared(nudge)).length;
@@ -263,6 +312,26 @@ export const NotificationBell = () => {
 							},
 						]
 					: []),
+				...tasks.map((notification) => {
+					const title = notification['title-mobile'] || notification.title;
+					return {
+						id: notification.slug,
+						notification,
+						Icon: taskIcon(notification.icon),
+						name: title,
+						title,
+						message: notification['cta-label'],
+						external: true,
+						go: () => {
+							recordNotificationClick(notification.slug);
+							window.open(
+								taskHref(notification),
+								'_blank',
+								'noopener,noreferrer',
+							);
+						},
+					};
+				}),
 				...outstandingNudges().map(({ id: nudge, details }) => {
 					const message = details.bell?.message ?? details.request;
 					return {
@@ -313,8 +382,12 @@ export const NotificationBell = () => {
 		track(on ? 'notification-cleared' : 'notification-restored', {
 			notification: item.id,
 		});
-		setCleared(item.id, on);
-		setClearedIds(readCleared());
+		if (item.notification) {
+			(on ? dismissBanner : restoreBanner)(item.id);
+		} else {
+			setCleared(item.id, on);
+			setClearedIds(readCleared());
+		}
 		// The pressed button's row is gone, so focus would drop out of the menu.
 		requestAnimationFrame(() =>
 			menu.current?.querySelector('[role="menuitem"]')?.focus(),
@@ -336,8 +409,9 @@ export const NotificationBell = () => {
 	// Each task counted as listed, so its clicks have a rate.
 	useEffect(() => {
 		if (!open || fromDemo.current) return;
-		for (const { id: notification } of listed) {
-			track('notification-shown', { notification });
+		for (const { id: item, notification } of listed) {
+			track('notification-shown', { notification: item });
+			if (notification) recordNotificationView(item);
 		}
 	}, [open]);
 
@@ -481,7 +555,10 @@ export const NotificationBell = () => {
 									<span className="pe-7 text-agentx-caption text-agentx-notification-title-ink">
 										{item.title}
 									</span>
-									<span className="text-agentx-menu-item">{item.message}</span>
+									<span className="text-agentx-menu-item">
+										{item.message}
+										{item.external && <InlineNewTabMark />}
+									</span>
 								</span>
 							</button>
 							<Tooltip

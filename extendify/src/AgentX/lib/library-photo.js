@@ -34,7 +34,10 @@ export const libraryPhoto = async ({ url, alt }) => {
 	);
 	if (alt) body.append('alt_text', alt);
 	const media = await apiFetch({ path: '/wp/v2/media', method: 'POST', body });
-	return media?.id ? { id: media.id, ...(alt && { alt }) } : null;
+	const size = media?.media_details?.filesize;
+	return media?.id
+		? { id: media.id, ...(alt && { alt }), ...(size && { size }) }
+		: null;
 };
 
 // The server fetches it, since another site's picture is out of the browser's reach.

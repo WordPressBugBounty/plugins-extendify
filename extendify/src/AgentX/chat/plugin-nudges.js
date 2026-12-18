@@ -1,8 +1,16 @@
-import { addPluginMessage, conversation } from '@agentx/chat/conversation';
+import {
+	addPluginMessage,
+	conversation,
+	nudgedOf,
+	pendingCard,
+	quiet,
+	runOf,
+} from '@agentx/chat/conversation';
 import { PLANS } from '@agentx/chat/proactive';
 import { allSuggestions } from '@agentx/chat/suggestions';
 import { abilityNamed, runAbility } from '@agentx/lib/abilities';
 import { watchImagifyKey } from '@agentx/lib/imagify-key';
+import { imagifyQuotaNote } from '@agentx/lib/imagify-quota';
 import {
 	markNudgeShown,
 	rankNudges,
@@ -15,7 +23,10 @@ import { pageInView } from '@agentx/lib/page-in-view';
 import { activePlugin, setupOf } from '@agentx/lib/plugins';
 import { track } from '@agentx/lib/track';
 import { holdNudges, showNudge, useNudgeStore } from '@agentx/state/nudges';
+import { useRunStore } from '@agentx/state/run';
+import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
+import { addQueryArgs } from '@wordpress/url';
 import { generateId } from 'ai';
 
 const PACED = ['backoff:30-30', 'spaced:plugin,14'];
@@ -162,8 +173,9 @@ export const afterPhone = () =>
 export const onPage = (page) =>
 	onShop(page) ? weighed([storeNudge()], WEIGHT.page) : [];
 
-const topOf = (entries, { now = Date.now(), facts = {} } = {}) =>
+const topOf = (entries, { now = Date.now(), facts = {}, suggestions } = {}) =>
 	rankNudges(entries, {
+		suggestions,
 		context: {
 			history: readHistory(),
 			facts: { ...siteFacts(), ...facts },
@@ -232,17 +244,34 @@ const usedUp = (quota) => Boolean(quota?.free) && quota.percent >= 100;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const optimizedOf = async (id, { wait }) => {
+const optimizedOf = (id) =>
+	apiFetch({
+		path: addQueryArgs('/extendify/v1/agentx/media/optimized', { id }),
+	}).catch(() => null);
+
+const settledStatus = async (id, { wait }) => {
 	for (let waited = 0; waited <= OPTIMIZE_WAIT_MS; waited += OPTIMIZE_POLL_MS) {
-		const status = await runAbility(STATUS, { media_id: id }).catch(() => null);
-		if (status?.status === 'success' && status.optimized_size) return status;
-		if (status?.status === 'error') return null;
+		const answer = await runAbility(STATUS, { media_id: id }).catch(() => null);
+		if (['success', 'error'].includes(answer?.status)) return answer.status;
 		await wait(OPTIMIZE_POLL_MS);
 	}
 	return null;
 };
 
-const linkCard = ({ id, note, icon, button, url, newTab }, when = []) => ({
+// The quota can run out between daily reads, and the bell reads the page's facts.
+const quotaNow = async () => {
+	const quota = await apiFetch({
+		path: '/extendify/v1/agentx/imagify-quota',
+		method: 'POST',
+	}).catch(() => null);
+	if (quota) window.extAgentXData.facts['imagify-quota'] = quota;
+	return quota;
+};
+
+const linkCard = (
+	{ id, note, icon, button, url, newTab, inFrame },
+	when = [],
+) => ({
 	id,
 	introduced: true,
 	placeholder: null,
@@ -252,7 +281,7 @@ const linkCard = ({ id, note, icon, button, url, newTab }, when = []) => ({
 		type: 'action',
 		slot: 'inline',
 		card: { text: note, icon, button, newTab },
-		details: { url },
+		details: { url, inFrame },
 	},
 	gutter: null,
 	when,
@@ -270,7 +299,7 @@ const imagifyOut = () =>
 			button: __('See plans', 'extendify-local'),
 			url: PLANS,
 		},
-		['spaced:imagify-out,1'],
+		['spaced:imagify-out,1', 'previously-dismissed:7'],
 	);
 
 // Imagify optimizes nothing until it has an API key; its settings page gets a free one.
@@ -324,6 +353,29 @@ const pluginSetup = ({ name, url }) =>
 		newTab: true,
 	});
 
+const translatedSite = ({ name, url }) =>
+	linkCard({
+		id: 'translated-site',
+		note: sprintf(
+			// translators: %s is the name of a language, in that language, like Español. Asked on the AI Agent's card under its reply, right after it added that language to the website with the Weglot plugin, over a button that opens the translated website.
+			__('Do you want to see your site in %s?', 'extendify-local'),
+			name,
+		),
+		icon: 'browser',
+		// translators: Button on the AI Agent's card, right after it added a language to the website with the Weglot plugin: shows the translated website beside the chat.
+		button: __('View translation', 'extendify-local'),
+		url,
+		inFrame: true,
+	});
+
+export const afterLanguage = async (language) => {
+	const home = await apiFetch({
+		path: addQueryArgs('/extendify/v1/agentx/translated-home', { language }),
+	}).catch(() => null);
+	if (!home?.url) return;
+	holdNudges([{ nudge: translatedSite(home), weight: WEIGHT.after }]);
+};
+
 const afterImagify = async () => {
 	const keyed = abilityNamed(ACCOUNT)
 		? (await runAbility(ACCOUNT, {}).catch(() => null))?.is_api_key_valid ===
@@ -352,19 +404,69 @@ export const afterInstall = async ({ slug, alreadyActive } = {}) => {
 };
 
 // What Imagify did with the image is its result, not a suggestion, so it shows in the chat.
-const showOptimized = async (optimized) => {
+const showOptimized = async ({ before, after }) => {
 	track('nudge-shown', { nudge: 'imagify-optimized', slot: 'proactive' });
-	await addPluginMessage(
-		proactive({
-			id: 'imagify-optimized',
-			before: optimized.original_size,
-			after: optimized.optimized_size,
-		}),
+	await addPluginMessage(proactive({ id: 'imagify-optimized', before, after }));
+};
+
+// Nothing runs while a card waits on its answer, yet the agent replies once it has one.
+const awaitsAnswer = () =>
+	Boolean(pendingCard(conversation.messages)) ||
+	useRunStore.getState().answering;
+
+const hold = (entries) => {
+	const { held } = useNudgeStore.getState();
+	holdNudges(
+		entries.filter(
+			({ nudge }) => !held.some((had) => had.nudge.id === nudge.id),
+		),
 	);
 };
 
+// Held, a card would wait for the next reply, whatever that reply is about.
+const showNow = async (entries, now) => {
+	const nudge = topOf(entries, {
+		now,
+		suggestions: allSuggestions({ largeImage: true }),
+	});
+	if (!nudge) return;
+	// A card alone would not say the image went unoptimized.
+	if (nudge.id === 'imagify-out') {
+		const shown = await addPluginMessage(
+			proactive({ id: 'imagify-out', ...imagifyQuotaNote() }),
+		);
+		if (shown) markNudgeShown(nudge, { now });
+		return;
+	}
+	const last = nudgedOf(conversation.messages);
+	// A proactive message draws its own card, never a pick.
+	const drawsPick =
+		last?.role === 'assistant' &&
+		!last.parts.some(({ type }) => type === 'data-proactive');
+	if (!drawsPick) return hold(entries);
+	const shown = useNudgeStore.getState().picks[last.id];
+	// A chat-box suggestion is no card under the reply, so it stays beside this one.
+	if (shown?.inline || shown?.gutter) {
+		// The same card held again would show twice.
+		if (shown.nudge?.id !== nudge.id) hold(entries);
+		return;
+	}
+	markNudgeShown(nudge, { now });
+	showNudge(last.id, nudge, { at: 'end', placeholder: shown?.placeholder });
+};
+
+// The day's count predates this upload, which Imagify can't optimize until the month resets.
+const countWaiting = (facts) => {
+	const { optimized = 0, total = 0 } = facts['imagify-coverage'] ?? {};
+	facts['imagify-coverage'] = {
+		...facts['imagify-coverage'],
+		optimized,
+		total: total + 1,
+	};
+};
+
 // Adding an image is a source: a large one with no Imagify, or Imagify's monthly allowance used up.
-const imageEntries = async (image, { wait }) => {
+const imageEntries = async (image, { wait, now }) => {
 	const large =
 		image?.size > LARGE_IMAGE_BYTES
 			? [{ nudge: LARGE_IMAGE, weight: WEIGHT.after }]
@@ -373,23 +475,43 @@ const imageEntries = async (image, { wait }) => {
 	if (!image?.id || !facts['imagify-key'] || !activePlugin('imagify')) {
 		return large;
 	}
+	// A pick already in the media library gives Imagify nothing new to optimize.
+	if (!image.uploaded) return large;
 	if (!abilityNamed(STATUS)) return large;
-	const quota = facts['imagify-quota'];
-	if (usedUp(quota)) {
-		return [...large, { nudge: imagifyOut(), weight: WEIGHT.after }];
+	const outOfCredits = [
+		...large,
+		{ nudge: imagifyOut(), weight: WEIGHT.after },
+	];
+	if (usedUp(facts['imagify-quota'])) {
+		countWaiting(facts);
+		return outOfCredits;
 	}
-	const optimized = await optimizedOf(image.id, { wait });
-	if (optimized) await showOptimized(optimized);
+	const status = await settledStatus(image.id, { wait });
+	if (status === 'error') {
+		if (!usedUp(await quotaNow())) return large;
+		countWaiting(facts);
+		// A held card would miss a closing line already asked for.
+		await quiet();
+		if (awaitsAnswer()) return outOfCredits;
+		await showNow(outOfCredits, now);
+		return [];
+	}
+	if (status !== 'success') return large;
+	const optimized = await optimizedOf(image.id);
+	if (optimized?.after < optimized?.before) await showOptimized(optimized);
 	return large;
 };
 
-export const afterImage = async (image, { wait = pause } = {}) => {
-	const entries = await imageEntries(image, { wait });
+export const afterImage = async (
+	image,
+	{
+		wait = pause,
+		working = () => runOf(conversation).working || awaitsAnswer(),
+		now = Date.now(),
+	} = {},
+) => {
+	const entries = await imageEntries(image, { wait, now });
 	if (!entries.length) return;
-	const held = useNudgeStore.getState().held;
-	holdNudges(
-		entries.filter(
-			({ nudge }) => !held.some((had) => had.nudge.id === nudge.id),
-		),
-	);
+	if (!working()) return showNow(entries, now);
+	hold(entries);
 };

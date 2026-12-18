@@ -248,20 +248,49 @@ const measure = (element, properties) => {
 	};
 };
 
+// WordPress draws each theme value class with !important.
+const PRESET_KINDS = [
+	[/^has-[\w-]+-background-color$/, ['background-color', 'background']],
+	[/^has-[\w-]+-gradient-background$/, ['background-image', 'background']],
+	[/^has-[\w-]+-border-color$/, ['border-color', 'border']],
+	[/^has-[\w-]+-font-size$/, ['font-size']],
+	[/^has-[\w-]+-font-family$/, ['font-family']],
+	[/^has-[\w-]+-color$/, ['color']],
+];
+// These match a value pattern but name no value.
+const MARKERS = ['has-text-color', 'has-link-color', 'has-border-color'];
+const kindOf = (name) =>
+	MARKERS.includes(name)
+		? undefined
+		: PRESET_KINDS.find(([pattern]) => pattern.test(name));
+
 // Sets the styles or classes on the block for one measure, then puts it back as it was.
 export const tryOn = (
 	element,
-	{ styles = {}, classes = [], important = false },
+	{ styles = {}, classes = [], important = false, setting = false },
 ) => {
 	const properties = [...new Set([...MEASURED, ...Object.keys(styles)])];
 	const before = measure(element, properties);
 	const had = element.getAttribute('style');
-	const added = classes.filter((name) => !element.classList.contains(name));
+	const hadClasses = element.getAttribute('class');
+	// Saving a setting takes off the block's own theme value of that kind, which would outdraw the try.
+	const kinds = [
+		...classes.map(kindOf),
+		...(setting
+			? PRESET_KINDS.filter(([, draws]) =>
+					Object.keys(styles).some((property) => draws.includes(property)),
+				)
+			: []),
+	].filter(Boolean);
+	const replaced = [...element.classList].filter(
+		(name) => !classes.includes(name) && kinds.includes(kindOf(name)),
+	);
 	// A transition draws the old value first, so a button's tried color read as unchanged.
 	const still = () =>
 		element.style.setProperty('transition', 'none', 'important');
 	const putBack = () => {
-		element.classList.remove(...added);
+		if (hadClasses === null) element.removeAttribute('class');
+		else element.setAttribute('class', hadClasses);
 		if (had === null) element.removeAttribute('style');
 		else element.setAttribute('style', had);
 	};
@@ -274,7 +303,8 @@ export const tryOn = (
 				important ? 'important' : '',
 			);
 		}
-		element.classList.add(...added);
+		element.classList.remove(...replaced);
+		element.classList.add(...classes);
 		return { before, after: measure(element, properties) };
 	} finally {
 		// Back with no transition first, or the tried value fades out on the page.
@@ -317,7 +347,10 @@ const declarationsOf = (css = '') =>
 			]),
 	);
 
-export const tryStyle = (doc, { block, css, styles, classes, important }) => {
+export const tryStyle = (
+	doc,
+	{ block, css, styles, classes, important, setting },
+) => {
 	const element = elementFor(doc, block);
 	if (!element) return { refused: true, code: 'not_found' };
 	const tried = { ...styles, ...declarationsOf(css) };
@@ -325,6 +358,7 @@ export const tryStyle = (doc, { block, css, styles, classes, important }) => {
 		styles: tried,
 		classes,
 		important,
+		setting,
 	});
 	const changed = Object.fromEntries(
 		Object.keys(after)

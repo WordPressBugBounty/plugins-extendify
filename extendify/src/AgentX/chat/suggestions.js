@@ -1,6 +1,6 @@
 import { PLUGIN_LOGOS } from '@agentx/chat/CardBadge';
 import { ADJUST_COLORS } from '@agentx/chat/color-turn';
-import { imagifyUpgrade } from '@agentx/chat/proactive';
+import { imagifyUpgrade, PLANS } from '@agentx/chat/proactive';
 import { abilityNamed } from '@agentx/lib/abilities';
 import {
 	activePlugin,
@@ -799,7 +799,7 @@ export const imagifyCoverageCard = ({ optimized, total, used }) => {
 			more: imagifyUpgrade(),
 		},
 		{
-			url: 'https://imagify.io/pricing/',
+			url: PLANS,
 			// translators: Button on a card in the AI Agent's chat about the Imagify plugin's monthly allowance: opens Imagify's prices in a new tab.
 			action: __('See plans', 'extendify-local'),
 		},

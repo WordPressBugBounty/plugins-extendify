@@ -214,19 +214,32 @@ class Plugins
         \remove_action('upgrader_process_complete', ['Language_Pack_Upgrader', 'async_upgrade'], 20);
         // The newest version is read from the update transient, which a stale one leaves empty.
         \wp_update_plugins();
-        $skin = new \WP_Ajax_Upgrader_Skin();
-        $upgrader = new \Plugin_Upgrader($skin);
-        $done = $upgrader->upgrade($file);
-        $errors = \is_wp_error($done) ? $done : $skin->get_errors();
-        $data = \get_plugin_data(WP_PLUGIN_DIR . '/' . $file, false, false);
-        if (!$done || $errors->has_errors()) {
-            return self::refused(sprintf(
-                '%1$s could not be updated. %2$s',
-                $data['Name'],
-                $errors->get_error_message() ?: 'WordPress gave no reason.'
-            ), 500);
+        // bulk_upgrade() with nothing to update still clears the update cache and recontacts WordPress.org.
+        if (!isset(\get_site_transient('update_plugins')->response[$file])) {
+            return self::notUpdated(
+                $file,
+                // translators: Why a requested plugin update didn't run: no newer version exists.
+                \__('The plugin is at the latest version.', 'extendify-local')
+            );
         }
 
+        $locale = \determine_locale();
+        // Core's update errors are translated in its admin language file, which REST requests don't load.
+        \load_textdomain('default', WP_LANG_DIR . "/admin-{$locale}.mo", $locale);
+        $skin = new \WP_Ajax_Upgrader_Skin();
+        $upgrader = new \Plugin_Upgrader($skin);
+        // upgrade() deactivates the plugin and leaves reactivating it to a later request.
+        $done = $upgrader->bulk_upgrade([$file])[$file] ?? false;
+        $errors = \is_wp_error($done) ? $done : $skin->get_errors();
+        if (!$done || $errors->has_errors()) {
+            return self::notUpdated(
+                $file,
+                // translators: Why a plugin update failed when WordPress reported no cause.
+                $errors->get_error_message() ?: \__('WordPress gave no reason.', 'extendify-local')
+            );
+        }
+
+        $data = \get_plugin_data(WP_PLUGIN_DIR . '/' . $file, false, false);
         return ['file' => $file, 'name' => $data['Name'], 'version' => $data['Version']];
     }
 
@@ -325,6 +338,17 @@ class Plugins
     private static function plain($text)
     {
         return trim(html_entity_decode(\wp_strip_all_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    private static function notUpdated($file, $reason)
+    {
+        return self::refused(sprintf(
+            // translators: %1$s is a plugin's name; %2$s is the reason its update didn't run.
+            \__('%1$s could not be updated. %2$s', 'extendify-local'),
+            // Translating runs the name through wp_kses(), which turns & into &amp;.
+            self::plain(\get_plugin_data(WP_PLUGIN_DIR . '/' . $file, false, true)['Name']),
+            $reason
+        ), 500);
     }
 
     private static function refused($message, $status)

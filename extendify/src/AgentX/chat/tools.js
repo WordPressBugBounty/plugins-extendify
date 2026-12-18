@@ -20,7 +20,7 @@ import {
 import { expectAgentMove } from '@agentx/lib/page-in-view';
 import {
 	agentPage,
-	changePageStatus,
+	changeMadePageStatus,
 	checkPages,
 	createPage,
 	createPost,
@@ -80,6 +80,24 @@ const currentPage = () => {
 		return { title: document.title, url: pageUrl(window.location.href) };
 	}
 };
+
+// A REST address loads as the admin, and `_method` with a nonce turns that GET into a write.
+const REST_ARGS = ['rest_route', '_method', '_wpnonce'];
+// PHP drops leading spaces, stops at a NUL or `[`, and reads ` ` or `.` as `_`.
+const phpName = (name) =>
+	name.replace(/^ +/, '').split(/[\0[]/)[0].replace(/[ .]/g, '_');
+const decodedPath = (page) => {
+	try {
+		return decodeURIComponent(page.pathname);
+	} catch {
+		return page.pathname;
+	}
+};
+const restAddress = (page) =>
+	decodedPath(page).includes('/wp-json/') ||
+	[...page.searchParams.keys()].some((name) =>
+		REST_ARGS.includes(phpName(name)),
+	);
 
 const listOf = (type) =>
 	addQueryArgs(`/wp/v2/${type}`, {
@@ -166,7 +184,8 @@ const pluginTools = {
 		}
 		if (
 			page.origin !== window.location.origin ||
-			leavesShell(page, leaveUrls)
+			leavesShell(page, leaveUrls) ||
+			restAddress(page)
 		) {
 			return { shown: false, reason: "Only the site's own pages show here." };
 		}
@@ -192,7 +211,7 @@ const pluginTools = {
 		saveSetting('canvas', canvas ?? null, { turn: requestTurn() }),
 	'create-page': createPage,
 	'create-post': createPost,
-	'set-page-status': changePageStatus,
+	'set-page-status': changeMadePageStatus,
 	'rename-page': renamePage,
 	'read-trash': readTrash,
 	'check-pages': checkPages,
@@ -271,6 +290,8 @@ export const listedTools = () => [
 	inSiteFrame('read-style'),
 	inSiteFrame('show-page'),
 	inSiteFrame('edit-blocks'),
+	// Names an edit-blocks op this build runs; a build without it refuses the whole edit.
+	inSiteFrame('remove-image'),
 	{ name: 'read-changes' },
 	{ name: 'read-history' },
 	{ name: 'find-text' },

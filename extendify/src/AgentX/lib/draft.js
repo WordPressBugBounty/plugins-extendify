@@ -154,7 +154,12 @@ export const readChanges = (ids) =>
 
 export const discard = () => send('discard');
 
-export const save = () => send('save');
+export const save = () =>
+	send('save').then((result) => {
+		// The site's own look changed, which is the one thing the design lists read.
+		useDraftStore.setState((state) => ({ saves: state.saves + 1 }));
+		return result;
+	});
 
 export const resolve = (how, seen) => send('resolve', { how, seen });
 

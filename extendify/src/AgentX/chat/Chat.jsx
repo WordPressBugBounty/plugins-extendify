@@ -104,6 +104,7 @@ import {
 	proactiveInstall,
 	storeFinished,
 } from '@agentx/chat/plugin-nudges';
+import { asksUser } from '@agentx/chat/proactive';
 import { QuestionCard } from '@agentx/chat/QuestionCard';
 import { QueuedMessage } from '@agentx/chat/QueuedMessage';
 import { RefreshCard } from '@agentx/chat/RefreshCard';
@@ -113,6 +114,7 @@ import { oneFor } from '@agentx/chat/StatusLine';
 import { ROW_CARD_SHAPE } from '@agentx/chat/styles';
 import { allSuggestions, PROFILE_REFRESHES } from '@agentx/chat/suggestions';
 import { TaskCard } from '@agentx/chat/TaskCard';
+import { TranslatedPage } from '@agentx/chat/TranslatedPage';
 import { isCard } from '@agentx/chat/tools';
 import { WelcomeBack } from '@agentx/chat/WelcomeBack';
 import { GuideImageSheet } from '@agentx/guide/GuideImageSheet';
@@ -139,6 +141,7 @@ import {
 	rankNudges,
 	readHistory,
 	restartCooldown,
+	showsCard,
 	startCooldowns,
 	taskNudge,
 	WEIGHT,
@@ -150,7 +153,8 @@ import {
 	siteFacts,
 	storeGuideDue,
 } from '@agentx/lib/outstanding';
-import { lastMadePost, pageForMenu } from '@agentx/lib/pages';
+import { pageInView, weglotTranslated } from '@agentx/lib/page-in-view';
+import { lastMadePost, pageForMenu, showInFrame } from '@agentx/lib/pages';
 import { flashPart, hidePart, showPart } from '@agentx/lib/part-preview';
 import { pickAfterRun, useBlockPicker } from '@agentx/lib/pick-block';
 import {
@@ -212,6 +216,7 @@ import {
 	usePlanStore,
 	wrapOf,
 } from '@agentx/state/plan';
+import { usePluginNamesStore } from '@agentx/state/plugin-names';
 import { useProfileStore } from '@agentx/state/profile';
 import { useQueueStore } from '@agentx/state/queue';
 import {
@@ -329,8 +334,26 @@ const unpinned = (messages, pinned) =>
 			: message,
 	);
 
-const forLog = (messages, pinned) =>
-	unpinned(endedLast(messages), pinned).flatMap((message) => {
+const proactiveOf = ({ parts }) =>
+	parts.find(({ type }) => type === 'data-proactive')?.data;
+
+// Left in the chat, an answered or ignored card would stack over the same card shown again.
+const staleCards = (messages) => {
+	const seen = new Set();
+	const stale = new Set();
+	for (const message of [...messages].reverse()) {
+		const data = proactiveOf(message);
+		if (!data || !asksUser(data)) continue;
+		if (data.answered || seen.has(data.id)) stale.add(message.id);
+		seen.add(data.id);
+	}
+	return stale;
+};
+
+const forLog = (messages, pinned) => {
+	const stale = staleCards(messages);
+	return unpinned(endedLast(messages), pinned).flatMap((message) => {
+		if (stale.has(message.id)) return [];
 		if (
 			message.role === 'user' &&
 			(message.metadata?.planEdit || message.metadata?.again)
@@ -369,6 +392,7 @@ const forLog = (messages, pinned) =>
 			? [{ ...message, parts }]
 			: [];
 	});
+};
 
 const textOf = ({ parts }) =>
 	parts
@@ -526,6 +550,9 @@ const confirmingLine = (turn) =>
 		__('Making sure the change landed', 'extendify-local'),
 	]);
 
+const openLink = ({ url, inFrame }) =>
+	inFrame ? showInFrame(url) : window.open(url, '_blank', 'noopener');
+
 export const Chat = (notices) => {
 	const live = useChat({ chat: conversation });
 	const demo = useShellStore((state) => state.chatDemo);
@@ -564,8 +591,8 @@ export const Chat = (notices) => {
 	}, []);
 	useEffect(
 		() =>
-			useSavedImageStore.subscribe(({ image }) => {
-				afterImage(image);
+			useSavedImageStore.subscribe(({ image }, before) => {
+				if (image !== before.image) afterImage(image);
 			}),
 		[],
 	);
@@ -640,7 +667,7 @@ export const Chat = (notices) => {
 		useNudgeStore.setState({ landedOn: path });
 		if (landedOn === path || working) return;
 		const shown = (nudged && picks[nudged.id]) || {};
-		const showing = Boolean(shown.inline || shown.placeholder || shown.gutter);
+		const showing = showsCard(shown);
 		const guideOpen = Boolean(
 			nudged?.parts.some(({ type }) => type === 'data-guide'),
 		);
@@ -1145,7 +1172,8 @@ export const Chat = (notices) => {
 		? (demo.forms ?? (pendingForm ? [pendingForm] : []))
 		: liveForms;
 	const gutterCard = demo ? (demo.gutter ?? null) : liveGutterCard;
-	const cardView = card && CARDS[getToolName(card)]?.(card);
+	const found = usePluginNamesStore((state) => state.found);
+	const cardView = card && CARDS[getToolName(card)]?.(card, { found });
 	const Gutter = card && gutterOf(getToolName(card));
 	const asksInChat =
 		Boolean(card) &&
@@ -1216,6 +1244,7 @@ export const Chat = (notices) => {
 	}, [feedback?.traceId]);
 	// A sheet or form the plugin draws opens with nothing sent.
 	const request = ({ text, details }, nudge, from) => {
+		if (weglotTranslated(pageInView())) return;
 		if (details.fill) {
 			return fillChatBox(`${text} `, { workflow: details.workflow });
 		}
@@ -1234,6 +1263,7 @@ export const Chat = (notices) => {
 	};
 	// Mid-run the card would cut the run off, so the request queues for its workflow instead.
 	const takeSuggestion = (text, details, nudge, about, from) => {
+		if (weglotTranslated(pageInView())) return;
 		if (details.tool && !useRunStore.getState().working) {
 			return showCard(text, {
 				...details,
@@ -1304,7 +1334,7 @@ export const Chat = (notices) => {
 		markCalled(id, 'inline');
 		clearParts(messageId, 'inline', 'placeholder');
 		if (suggestion.details.url) {
-			window.open(suggestion.details.url, '_blank', 'noopener');
+			openLink(suggestion.details);
 			return;
 		}
 		const about = aboutNudge(id, suggestion, suggestion.text);
@@ -1384,7 +1414,7 @@ export const Chat = (notices) => {
 		markCalled(id, 'gutter');
 		clearParts(nudged.id, 'gutter', 'placeholder');
 		if (suggestion.details.url) {
-			window.open(suggestion.details.url, '_blank', 'noopener');
+			openLink(suggestion.details);
 			return;
 		}
 		takeSuggestion(
@@ -1446,22 +1476,16 @@ export const Chat = (notices) => {
 		box.current?.focus();
 	};
 	const inlineFor = (message) => {
-		const proactive = message.parts.find(
-			({ type }) => type === 'data-proactive',
-		);
+		const proactive = proactiveOf(message);
 		if (proactive) {
 			return (
 				<ProactiveCard
 					key={message.id}
-					data={proactive.data}
+					data={proactive}
 					// Only the newest message's card can be answered, so an older one keeps its words alone.
-					answered={
-						Boolean(proactive.data?.answered) || message.id !== last?.id
-					}
-					onDismiss={() =>
-						!demo && dismissProactive(message.id, proactive.data)
-					}
-					onAct={() => !demo && actOnProactive(message.id, proactive.data)}
+					older={message.id !== last?.id}
+					onDismiss={() => !demo && dismissProactive(message.id, proactive)}
+					onAct={() => !demo && actOnProactive(message.id, proactive)}
 				/>
 			);
 		}
@@ -1607,7 +1631,8 @@ export const Chat = (notices) => {
 	// A form or a delete must be answered first: typed past, either is easy to miss.
 	const formOpen = forms.some(mustFinish);
 	const confirming = Boolean(gutterCard?.danger) || deleteAsked(card);
-	const boxLocked = formOpen || confirming;
+	const translated = weglotTranslated(page) && page.translated;
+	const boxLocked = formOpen || confirming || Boolean(translated);
 	const boxDisabled =
 		(demo ? Boolean(update || pluginUpdate) : locked) ||
 		boxLocked ||
@@ -2057,6 +2082,17 @@ export const Chat = (notices) => {
 									))}
 								</div>
 							)}
+							<AnimatePresence initial={false}>
+								{translated && (
+									<GutterItem key="translated">
+										<TranslatedPage
+											original={translated.original}
+											editor={translated.editor}
+											demo={Boolean(demo)}
+										/>
+									</GutterItem>
+								)}
+							</AnimatePresence>
 							{canvasBar && <DraftNotices />}
 						</div>
 					</div>
@@ -2146,16 +2182,19 @@ export const Chat = (notices) => {
 				onStop={planShown ? undefined : stopRun}
 				suggestion={suggested?.text}
 				hint={
-					formOpen
-						? // translators: Placeholder in the AI Agent's chat box, which is locked while a form the agent showed is still open; the user must save or close that form first.
-							__('Save or close the form to keep chatting', 'extendify-local')
-						: confirming
-							? // translators: Placeholder in the AI Agent's chat box, which is locked while the agent asks the user to confirm deleting something; the user must confirm or cancel first.
-								__(
-									'Confirm or cancel above to keep chatting',
-									'extendify-local',
-								)
-							: undefined
+					translated
+						? // translators: Placeholder in the AI Agent's chat box, which is locked while the user's website shows a page translated into another language; the AI Agent edits only the page in the website's original language.
+							__('Open the original page to keep chatting', 'extendify-local')
+						: formOpen
+							? // translators: Placeholder in the AI Agent's chat box, which is locked while a form the agent showed is still open; the user must save or close that form first.
+								__('Save or close the form to keep chatting', 'extendify-local')
+							: confirming
+								? // translators: Placeholder in the AI Agent's chat box, which is locked while the agent asks the user to confirm deleting something; the user must confirm or cancel first.
+									__(
+										'Confirm or cancel above to keep chatting',
+										'extendify-local',
+									)
+								: undefined
 				}
 				onCommands={() => !demo && setCommandsOpen(true)}
 				onTooLong={setTooLong}

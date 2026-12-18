@@ -28,6 +28,7 @@ class Ops
         'duplicate' => Duplicate::class,
         'add' => Add::class,
         'replace-image' => Image::class,
+        'remove-image' => RemoveImage::class,
         'set-alt' => Alt::class,
         'set-caption' => Caption::class,
         'wrap' => Wrap::class,

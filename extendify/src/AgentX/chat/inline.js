@@ -11,11 +11,17 @@ import {
 	abilityOf,
 	fieldTypes,
 	foundProductName,
+	foundSwitcher,
 	keyedType,
 	useFieldTypesStore,
 } from '@agentx/lib/abilities';
 import { abilityContext } from '@agentx/lib/ability-context';
-import { __, _x } from '@wordpress/i18n';
+import { siteFrame } from '@agentx/lib/block-box';
+import {
+	useWeglotLanguagesStore,
+	weglotLanguages,
+} from '@agentx/lib/weglot-languages';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { getToolName } from 'ai';
 
 // Only the newest of these stays open; the others fold.
@@ -98,19 +104,21 @@ const typesTaking = (types, key) =>
 				.map(({ type }) => type)
 		: LITE_TYPES_TAKING[key];
 
-// A type the site lacks stays as sent, so what shows is what WPForms refuses.
-const typeControl = (types, sent) => {
-	const value = keyedType(sent, types);
-	const options = types.map(({ type, label }) => ({ value: type, label }));
-	return {
-		type: 'select',
-		options:
-			!value || options.some((each) => each.value === value)
-				? options
-				: [...options, { value, label: value }],
-		value,
-	};
-};
+// A value missing from the list stays as sent, so what shows is what the plugin refuses.
+const selectControl = (options, value) => ({
+	type: 'select',
+	options:
+		!value || options.some((each) => each.value === value)
+			? options
+			: [...options, { value, label: value }],
+	value,
+});
+
+const typeControl = (types, sent) =>
+	selectControl(
+		types.map(({ type, label }) => ({ value: type, label })),
+		keyedType(sent, types),
+	);
 
 // A demo brings its own types, so the card looks the same on any site.
 const fieldControls = ({ type }, demo) => {
@@ -128,6 +136,144 @@ const fieldControls = ({ type }, demo) => {
 };
 
 const productControls = () => ({ images: { type: 'image' } });
+
+// Weglot's switcher versions list has names only, no labels.
+const switcherDesigns = () =>
+	Object.entries({
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form.
+		default: _x('Default', 'language switcher design', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; the languages open as a list.
+		default_dropdown: __('Dropdown', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; it flips between two languages.
+		toggle: _x('Toggle', 'language switcher design', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; the languages show in a round bubble.
+		bubble: __('Bubble', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; its buttons are slanted.
+		skewed: __('Skewed', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; the languages slide open sideways.
+		horizontal_expand: __('Horizontal expand', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; the languages slide open downward.
+		vertical_expand: __('Vertical expand', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; a short line under the current language.
+		underline_edge: __('Underline edge', 'extendify-local'),
+		// translators: A design of the language switcher Weglot adds to the user's website, picked on the AI Agent's form; a full-width line under the current language.
+		underline_full: __('Underline full', 'extendify-local'),
+	}).map(([value, label]) => ({ value, label }));
+
+const designName = (template) =>
+	switcherDesigns().find(({ value }) => value === template)?.label ?? template;
+
+// Weglot places a switcher by CSS selector, which the user knows only as part of the page.
+const placeOf = (location) => {
+	const target = location?.target?.trim();
+	if (!target) return 'bottom';
+	let found = null;
+	try {
+		found = siteFrame()?.contentDocument?.querySelector(target);
+	} catch {
+		// Weglot stores whatever selector it was given, valid or not.
+	}
+	if (found?.closest('header')) return 'header';
+	if (found?.closest('footer')) return 'footer';
+	return null;
+};
+
+const removeSwitcherAsk = ({ index, version }) => {
+	const switcher = foundSwitcher(version, index);
+	if (!switcher) return null;
+	const name = switcher.name || designName(switcher.template);
+	const asks = {
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it removes that switcher, which sits at the bottom of every page.
+		bottom: __(
+			'Remove the “%s” language switcher from the bottom of the page?',
+			'extendify-local',
+		),
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it removes that switcher from the website's header.
+		header: __(
+			'Remove the “%s” language switcher from the header?',
+			'extendify-local',
+		),
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it removes that switcher from the website's footer.
+		footer: __(
+			'Remove the “%s” language switcher from the footer?',
+			'extendify-local',
+		),
+	};
+	return sprintf(
+		asks[placeOf(switcher.location)] ??
+			// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it removes that switcher.
+			__('Remove the “%s” language switcher?', 'extendify-local'),
+		name,
+	);
+};
+
+const moveSwitcherAsk = ({ index, version, location }) => {
+	const switcher = foundSwitcher(version, index);
+	if (!switcher) return null;
+	const name = switcher.name || designName(switcher.template);
+	const asks = {
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it moves that switcher to the bottom of every page.
+		bottom: __(
+			'Move the “%s” language switcher to the bottom of the page?',
+			'extendify-local',
+		),
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it moves that switcher into the website's header.
+		header: __(
+			'Move the “%s” language switcher to the header?',
+			'extendify-local',
+		),
+		// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it moves that switcher into the website's footer.
+		footer: __(
+			'Move the “%s” language switcher to the footer?',
+			'extendify-local',
+		),
+	};
+	return sprintf(
+		asks[placeOf(location)] ??
+			// translators: %s is the name of a language switcher on the user's website, like Dropdown. The AI Agent asks this before it moves that switcher to another place on the page.
+			__(
+				'Move the “%s” language switcher to another place on the page?',
+				'extendify-local',
+			),
+		name,
+	);
+};
+
+const switcherLabels = () => ({
+	// translators: Label of the menu on the AI Agent's form for adding a Weglot language switcher to the user's website; it picks how the switcher looks.
+	template: __('Design', 'extendify-local'),
+});
+
+// Weglot's codes are lowercase and hyphenated, unlike pt_BR.
+const weglotCode = (code) => String(code).toLowerCase().replaceAll('_', '-');
+
+// Each language under its own name, as WordPress's Site Language menu shows it.
+const languageOptions = (languages) => {
+	const locale = document.documentElement.lang || undefined;
+	return languages
+		.map(({ code, localName }) => ({ value: code, label: localName }))
+		.sort((a, b) => a.label.localeCompare(b.label, locale));
+};
+
+const languageControls = ({ language }) => {
+	weglotLanguages();
+	const { languages } = useWeglotLanguagesStore.getState();
+	// Still loading, so a text box isn't swapped for a menu as the user looks.
+	if (!languages)
+		return { language: { type: 'select', options: [], loading: true } };
+	if (!languages.length) return {};
+	return {
+		language: selectControl(
+			languageOptions(languages),
+			language && weglotCode(language),
+		),
+	};
+};
+
+const languageLabels = () => ({
+	// translators: Label of the menu on the AI Agent's form for adding a language to the user's website with Weglot; it picks the language visitors can switch to.
+	language: __('Language', 'extendify-local'),
+});
 
 const productOnPage = (id) => {
 	const { pageProducts = [], viewedProduct } =
@@ -200,6 +346,29 @@ export const ABILITY_FORMS = {
 		],
 		labels: fieldLabels,
 		controls: fieldControls,
+	},
+	// Weglot refuses a design name it doesn't have, so it's picked.
+	'weglot/add-switcher': {
+		hidden: ['name'],
+		labels: switcherLabels,
+		controls: ({ template }) => ({
+			template: selectControl(switcherDesigns(), template),
+		}),
+	},
+	// A switcher's list index and version mean nothing on a form, so it asks on the Allow card.
+	'weglot/remove-switcher': {
+		hidden: ['index', 'version'],
+		ask: removeSwitcherAsk,
+	},
+	'weglot/move-switcher': {
+		hidden: ['index', 'version'],
+		ask: moveSwitcherAsk,
+	},
+	// Weglot refuses a code it doesn't know, so it's picked.
+	'weglot/add-language': {
+		hidden: ['published'],
+		labels: languageLabels,
+		controls: languageControls,
 	},
 };
 

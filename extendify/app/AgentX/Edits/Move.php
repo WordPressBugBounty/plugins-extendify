@@ -28,6 +28,8 @@ class Move extends Edit
         'core/accordion' => ['core/accordion-item'],
         'core/accordion-item' => ['core/accordion-heading', 'core/accordion-panel'],
     ];
+    // These go anywhere in a copy of the holder they left, which keeps its look.
+    const IN_A_COPY = ['core/list-item', 'core/accordion-item', 'core/social-link'];
     // Blocks that stand at the top of a page on their own, as a section does.
     const SECTIONS = ['core/group', 'core/cover'];
     // Blocks as wide as where they stand, which a stack keeping each block to its own width shrinks to a sliver.
@@ -119,6 +121,7 @@ class Move extends Edit
     private static function elsewhere(array $blocks, array $path, array $next, $to, $id, $source)
     {
         $moving = Tree::blockAt($blocks, $path);
+        $from = count($path) > 1 ? Tree::blockAt($blocks, array_slice($path, 0, -1)) : null;
         list($without, $gone) = self::without($blocks, $path);
         $inside = in_array($to, ['start', 'end'], true);
         // A wrapper the block left empty went too, so a place beside it is where it stood.
@@ -152,6 +155,16 @@ class Move extends Edit
             return self::refuse('wrong_place', 'That column holds nothing to move.');
         }
 
+        $depth = 0;
+        $copied = $from
+            && in_array($moving['blockName'], self::IN_A_COPY, true)
+            && !self::fits($moving['blockName'], $holder)
+            && self::fits($from['blockName'], $holder);
+        if ($copied) {
+            $carried = [self::copyHolding($from, $moving)];
+            $depth++;
+        }
+
         foreach ($carried as $block) {
             if (!self::fits($block['blockName'], $holder)) {
                 return self::refuse('wrong_place', 'That kind of block can\'t go there.');
@@ -160,7 +173,6 @@ class Move extends Edit
 
         $children = Tree::children($without, $parent);
         $placed = $carried;
-        $depth = 0;
         if (count($placed) === 1 && $placed[0]['blockName'] === 'core/button' && $holder !== 'core/buttons') {
             $placed = [self::wrapped('core/buttons', [], $placed)];
             $depth++;
@@ -257,6 +269,29 @@ class Move extends Edit
         }
 
         return $holder;
+    }
+
+    // A second id on the page would break its links, so the copy drops the anchor.
+    private static function copyHolding(array $holder, array $block)
+    {
+        $content = $holder['innerContent'] ?? [];
+        $open = is_string($content[0] ?? null) ? $content[0] : '';
+        $close = is_string(end($content)) ? end($content) : '';
+        // A text search for id= could eat the tag's end, turning the text after it into attributes.
+        $tags = new \WP_HTML_Tag_Processor($open);
+        if ($tags->next_tag()) {
+            $tags->remove_attribute('id');
+            $open = $tags->get_updated_html();
+        }
+
+        $attrs = $holder['attrs'] ?? [];
+        unset($attrs['anchor']);
+        return array_merge($holder, [
+            'attrs' => $attrs,
+            'innerBlocks' => [$block],
+            'innerHTML' => $open . $close,
+            'innerContent' => [$open, null, $close],
+        ]);
     }
 
     private static function wrapped($name, array $attrs, array $inners)

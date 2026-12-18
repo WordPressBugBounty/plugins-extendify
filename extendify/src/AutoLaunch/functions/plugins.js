@@ -16,13 +16,24 @@ export const getActivePlugins = () =>
 export const alreadyActive = (activePlugins, pluginSlug) =>
 	activePlugins?.filter((p) => p.includes(pluginSlug))?.length;
 
+const picked = (sitePlugins, slug) =>
+	Boolean(sitePlugins?.some(({ wordpressSlug }) => wordpressSlug === slug));
+
 export const withStoreFromPlugins = (siteProfile, sitePlugins) => {
 	if (siteProfile.products !== false) return siteProfile;
-	const hasStore = sitePlugins?.some(
-		({ wordpressSlug }) => wordpressSlug === 'woocommerce',
-	);
-	return hasStore ? { ...siteProfile, products: 'shopping-cart' } : siteProfile;
+	return picked(sitePlugins, 'woocommerce')
+		? { ...siteProfile, products: 'shopping-cart' }
+		: siteProfile;
 };
+
+export const siteWants = ({ siteProfile, sitePlugins }) => ({
+	store: Boolean(withStoreFromPlugins(siteProfile, sitePlugins).products),
+	events:
+		siteProfile.events === true || picked(sitePlugins, 'the-events-calendar'),
+	courses:
+		siteProfile.courses === true ||
+		picked(sitePlugins, 'learning-management-system'),
+});
 
 // WP unpacks every install through one shared dir; two at once corrupt both.
 let installQueue = Promise.resolve();

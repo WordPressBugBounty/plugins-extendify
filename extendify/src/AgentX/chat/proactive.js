@@ -3,6 +3,8 @@ import { NewTabLink } from '@agentx/chat/NewTabLink';
 import { createInterpolateElement } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+export const PLANS = 'https://app.imagify.io/subscription/';
+
 const IMAGIFY = {
 	slug: 'imagify',
 	name: 'Imagify',
@@ -99,16 +101,14 @@ const imagifyQuota = ({ used }) => ({
 			),
 			used,
 		),
-		'https://imagify.io/pricing/',
+		PLANS,
 	),
 	action: {
-		url: 'https://imagify.io/pricing/',
+		url: PLANS,
 		// translators: Button on the AI Agent's card about the Imagify plugin's monthly allowance: opens Imagify's prices in a new tab.
 		label: __('See plans', 'extendify-local'),
 	},
 });
-
-export const PLANS = 'https://imagify.io/pricing/';
 
 export const imagifyUpgrade = () =>
 	linked(
@@ -125,12 +125,10 @@ const sizeOf = (bytes) =>
 		? `${(bytes / 1_000_000).toFixed(1)} MB`
 		: `${Math.max(1, Math.round(bytes / 1000))} KB`;
 
-// Says what Imagify did, so it wants nothing from the user.
 const imagifyOptimized = ({ before, after }) => ({
 	icon: 'image',
 	image: IMAGIFY.image,
 	label: IMAGIFY.name,
-	info: true,
 	text: sprintf(
 		// translators: %1$s is an image's file size before Imagify made it smaller, like 1.2 MB; %2$s is its size after, like 318 KB; %3$s is how much smaller it got, like 74%. Shown on a card in the AI Agent's chat right after the user added an image to their website.
 		__(
@@ -171,3 +169,8 @@ const PROACTIVE = {
 
 // Built at render, so a saved message keeps only data and follows the site's language.
 export const proactiveCopy = (data) => PROACTIVE[data?.id]?.(data) ?? null;
+
+// Says what Imagify did to one image, so it wants nothing from the user.
+const ASKS_NOTHING = new Set(['imagify-optimized']);
+
+export const asksUser = (data) => !ASKS_NOTHING.has(data?.id);

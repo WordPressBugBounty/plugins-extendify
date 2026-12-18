@@ -1,5 +1,5 @@
 import { CardBadge } from '@agentx/chat/CardBadge';
-import { proactiveCopy } from '@agentx/chat/proactive';
+import { asksUser, proactiveCopy } from '@agentx/chat/proactive';
 import { CARD_SHAPE, NOTICE_TITLE_500, OUTLINED } from '@agentx/chat/styles';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -22,7 +22,7 @@ const Marker = ({ image, number }) => {
 	);
 };
 
-export const ProactiveCard = ({ data, answered, onAct, onDismiss }) => {
+export const ProactiveCard = ({ data, older, onAct, onDismiss }) => {
 	const copy = proactiveCopy(data);
 	if (!copy) return null;
 	const { action } = copy;
@@ -48,7 +48,7 @@ export const ProactiveCard = ({ data, answered, onAct, onDismiss }) => {
 					)}
 				</div>
 			</div>
-			{!answered && !copy.info && (
+			{!older && asksUser(data) && (
 				<div className="flex items-center justify-end gap-2">
 					<button type="button" onClick={onDismiss} className={OUTLINED}>
 						<span>

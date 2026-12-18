@@ -104,7 +104,7 @@ class Tokens
             return null;
         }
 
-        return self::store((int) $userId, [
+        $token = self::store((int) $userId, [
             // A refresh moves the row to a new key; the id is what stays.
             'id' => \wp_generate_uuid4(),
             'client' => \sanitize_text_field($client),
@@ -115,6 +115,9 @@ class Tokens
             'expires' => time() + $lifetime,
             'salt' => Connections::fingerprint(),
         ]);
+        Connections::markConnected($userId);
+
+        return $token;
     }
 
     /**

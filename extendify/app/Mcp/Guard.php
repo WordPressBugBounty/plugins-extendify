@@ -297,6 +297,11 @@ class Guard
             return true;
         }
 
+        // Jetpack's sync, bundled in WooCommerce, logs past home and site URLs here on user changes.
+        if (strpos($option, 'jetpack_sync_https_history_') === 0) {
+            return true;
+        }
+
         // Jobs::start() schedules here, and a cron event runs only code the site already hooks.
         if ($option === 'cron') {
             return true;

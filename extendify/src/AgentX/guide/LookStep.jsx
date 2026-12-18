@@ -19,12 +19,40 @@ import { useRunStore } from '@agentx/state/run';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+const SAVED = {
+	id: '',
+	layers: lookLayers({ layout: '', variation: '', vibe: '' }),
+};
+
+const showsOn =
+	(draft) =>
+	({ layers }) =>
+		Object.entries(layers).every(([layer, pick]) => draft[layer] === pick);
+
+const pickStanding = ({ kind, saved, undone, dropped }) =>
+	['look', 'layout'].includes(kind) && !saved && !undone && !dropped;
+
+// Undo past a saved look leaves the preview on a look no served tile holds.
+const currentOf = (draft, served) => {
+	if (served.some(showsOn(draft)) || draft.versions.some(pickStanding)) {
+		return SAVED;
+	}
+	if (!draft.layout) {
+		return { id: '', layers: { ...SAVED.layers, ...picksOf(draft) } };
+	}
+	// Naming its hero would rebuild it from the saved hero's words and images.
+	return { id: '', layers: picksOf(draft), hero: draft.layout };
+};
+
 const nameOf = (at) =>
-	sprintf(
-		// translators: %d is a look's place in the AI Agent's Site Guide row of whole site looks to try, each a design, colors and fonts. Read out by screen readers for its thumbnail.
-		__('Look %d', 'extendify-local'),
-		at + 1,
-	);
+	at
+		? sprintf(
+				// translators: %d is a look's place in the AI Agent's Site Guide row of whole site looks to try, each a design, colors and fonts. Read out by screen readers for its thumbnail.
+				__('Look %d', 'extendify-local'),
+				at,
+			)
+		: // translators: Read out by screen readers for the thumbnail of the site's own look, first in the AI Agent's Site Guide row of looks.
+			__('Your current look', 'extendify-local');
 
 // Two across, with the second row half showing so it's plain the grid scrolls.
 const COLUMNS = 2;
@@ -45,9 +73,7 @@ const Grid = ({ children }) => (
 
 const Looks = ({ looks, home, disabled, onPick }) => {
 	const draft = useDraftStore();
-	const shows = ({ layers }) =>
-		Object.entries(layers).every(([layer, pick]) => draft[layer] === pick);
-	const pressedAt = looks.findIndex(shows);
+	const pressedAt = looks.findIndex(showsOn(draft));
 	const { buttons, active, setActive, onKeyDown } = useOptionRow(
 		looks.length,
 		Math.max(pressedAt, 0),
@@ -107,7 +133,7 @@ const Looks = ({ looks, home, disabled, onPick }) => {
 					onLoaded={() =>
 						setLoaded((was) => [...was, look.src].slice(-rows.length))
 					}
-					onPick={() => pick(look)}
+					onPick={() => at !== pressedAt && pick(look)}
 				/>
 			))}
 		</Grid>
@@ -124,18 +150,33 @@ export const LookStep = () => {
 
 	const load = () => {
 		setFailed(false);
+		const { saves } = draft;
+		const stale = () => useDraftStore.getState().saves !== saves;
 		designOptions('look').then(
-			(got) => (got.options.length ? setList(got) : setFailed(true)),
-			() => setFailed(true),
+			(got) => {
+				if (stale()) return;
+				if (got.options.length) setList({ ...got, saves });
+				else setFailed(true);
+			},
+			() => {
+				if (!stale()) setFailed(true);
+			},
 		);
 	};
-	useEffect(load, []);
+	// The server leaves the live hero out, so each save's list keeps the current tile unique.
+	useEffect(load, [draft.saves]);
 
+	const served = list?.options.map(({ id, picks }) => ({
+		id,
+		layers: lookLayers(picks),
+	}));
+	const current = served && currentOf(draft, served);
 	const looks =
-		list &&
-		wholeRows(
-			list.options.map(({ id, picks }) => ({ id, layers: lookLayers(picks) })),
-		);
+		served &&
+		wholeRows([
+			current,
+			...served.filter(({ layers }) => layers.layout !== current.hero),
+		]);
 
 	const pick = async (look, href, preview) => {
 		setProblem(false);
@@ -179,6 +220,8 @@ export const LookStep = () => {
 				>
 					{looks ? (
 						<Looks
+							// A save changes every tile's page, so each list draws from the draft as saved.
+							key={list.saves}
 							looks={looks}
 							home={list.home}
 							disabled={working || !page || draft.clashes.length > 0}

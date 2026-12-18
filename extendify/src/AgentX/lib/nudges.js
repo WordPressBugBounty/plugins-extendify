@@ -5,6 +5,8 @@ const HISTORY = 'extendify-agentx-nudges';
 
 export const SLOTS = ['placeholder', 'inline', 'gutter'];
 
+export const showsCard = (pick) => SLOTS.some((slot) => pick?.[slot]);
+
 const groupKey = (group) => `group:${group}`;
 
 // Zero days means for good.
@@ -17,6 +19,8 @@ const CONDITIONS = {
 		!within(history[nudge.id]?.calledAt, Number(days), now),
 	'previously-interacted': ({ history, now }, [days], nudge) =>
 		!within(history[nudge.id]?.interactedAt, Number(days), now),
+	'previously-dismissed': ({ history, now }, [days], nudge) =>
+		!within(history[nudge.id]?.dismissedAt, Number(days), now),
 	// Hidden until its days pass since it last showed or the value it watches last changed.
 	cooldown: ({ history, changed = {}, now }, _, nudge) => {
 		const cooldown = history[nudge.id]?.cooldown;
@@ -216,7 +220,7 @@ export const markCalled = (id, from) => {
 
 export const markInteracted = (id) => {
 	track('nudge-dismissed', { nudge: id });
-	remember(id, { interactedAt: Date.now() });
+	remember(id, { interactedAt: Date.now(), dismissedAt: Date.now() });
 };
 
 export const ACTED = 'acted';

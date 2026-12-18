@@ -35,7 +35,7 @@ export const Notification = ({ slot, placement }) => {
 	const renders =
 		Boolean(Template && notification) &&
 		fillsSlot(slot, notification, href) &&
-		(ignoresDismissal(slot) || !isDismissedBanner(slug));
+		(ignoresDismissal(slot, notification) || !isDismissedBanner(slug));
 
 	useEffect(() => {
 		if (!renders || !slug) return;

@@ -137,9 +137,10 @@ export const uploadImage = async (file, { alt, generated } = {}) => {
 	if (alt) body.append('alt_text', alt);
 	// Draft and Quick Edit mark generated images the same way.
 	if (generated) body.append('meta[extendify_ai_generated]', '1');
-	return imageOf(
+	const image = imageOf(
 		await apiFetch({ path: '/wp/v2/media', method: 'POST', body }),
 	);
+	return image && { ...image, uploaded: true };
 };
 
 export const libraryImages = async ({ search, page, generated, signal }) => {

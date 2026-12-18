@@ -160,11 +160,13 @@ export const QuickEdit = ({ leaveUrls }) => {
 		!tool && !picking && !asking && !editing && !loading && !leaving;
 	const part = fresh(held) ?? fresh(over?.part);
 	const translatedBy = doc?.defaultView?.extAgentXTranslatedBy ?? null;
+	const originalUrl = doc?.defaultView?.extAgentXOriginalUrl ?? null;
+	const editorUrl = doc?.defaultView?.extAgentXWeglotEditorUrl ?? null;
 	const visible = Boolean(held || over?.lingered);
 	// A change can take the hovered block off the page mid-render, leaving no part to offer.
 	const options =
 		over && visible && part
-			? bubbleRows(part, { translatedBy, minimized })
+			? bubbleRows(part, { translatedBy, editorUrl, originalUrl, minimized })
 			: [];
 	const rows = options.length ? options : null;
 	// A link or a control always works as on the site; a field only while no bubble shows.
@@ -216,7 +218,9 @@ export const QuickEdit = ({ leaveUrls }) => {
 	const editAt = useRef(null);
 	editAt.current = (at) => {
 		const found = partAt(at);
-		const rows = found ? bubbleRows(found, { translatedBy, minimized }) : [];
+		const rows = found
+			? bubbleRows(found, { translatedBy, editorUrl, originalUrl, minimized })
+			: [];
 		return rows.some((row) => row.id === 'edit') ? editableOf(found) : null;
 	};
 
@@ -232,9 +236,12 @@ export const QuickEdit = ({ leaveUrls }) => {
 				!element.contains(found.block));
 		return Boolean(
 			own &&
-				bubbleRows(found, { translatedBy, minimized }).some(({ id }) =>
-					EDITING.includes(id),
-				),
+				bubbleRows(found, {
+					translatedBy,
+					editorUrl,
+					originalUrl,
+					minimized,
+				}).some(({ id }) => EDITING.includes(id)),
 		);
 	};
 
@@ -258,7 +265,11 @@ export const QuickEdit = ({ leaveUrls }) => {
 			setOver({ part: found, lingered: true });
 			return;
 		}
-		if (!bubbleRows(found, { translatedBy, minimized }).length) return;
+		if (
+			!bubbleRows(found, { translatedBy, editorUrl, originalUrl, minimized })
+				.length
+		)
+			return;
 		keyedFrom.current = { element: target, id: found.id };
 		setOver({ part: found });
 		setHeld(found);
@@ -673,7 +684,9 @@ export const QuickEdit = ({ leaveUrls }) => {
 			: read(event);
 		// A link goes where it points, even with its bubble showing.
 		if (found?.link && element?.closest('a[href]')) return;
-		const offered = found ? bubbleRows(found, { translatedBy, minimized }) : [];
+		const offered = found
+			? bubbleRows(found, { translatedBy, editorUrl, originalUrl, minimized })
+			: [];
 		// A control works as on the site, bubble or not; a field only where nothing is offered.
 		const works = keyed
 			? actionAt(event.target)
@@ -739,6 +752,15 @@ export const QuickEdit = ({ leaveUrls }) => {
 		track('quick-edit-bubble', { row: row.id });
 		// Sent to the agent, the part leaves the keyboard in the chat instead.
 		returnTo.current = row.id === 'send' ? null : keyedFrom.current;
+		if (row.editor) {
+			letGo();
+			return;
+		}
+		if (row.original) {
+			letGo();
+			doc?.defaultView?.location.assign(row.original);
+			return;
+		}
 		if (!fresh(part) || row.href) {
 			letGo();
 			return;
@@ -906,6 +928,46 @@ export const QuickEdit = ({ leaveUrls }) => {
 									>
 										{icon}
 										<span>{row.label}</span>
+										{usable && row.editor && (
+											<>
+												<span aria-hidden="true">·</span>
+												<a
+													href={row.editor}
+													target="_blank"
+													rel="noopener noreferrer"
+													role="menuitem"
+													onClick={() => choose(row)}
+													className="agentx-focus-inset rounded-agentx-quick-edit font-semibold text-agentx-bubble-row-ink no-underline underline-offset-2 hover:underline focus-visible:underline"
+												>
+													{
+														// translators: A link in the small menu over words on a translated page of the user's website; it opens Weglot's visual editor, where the translation can be edited. Weglot is a product name; keep it as is.
+														__('Edit with Weglot', 'extendify-local')
+													}
+													<span className="sr-only">
+														{
+															// translators: Read by screen readers right after an option in the small menu over the user's website, saying it opens in a new browser tab.
+															__('(opens in a new tab)', 'extendify-local')
+														}
+													</span>
+												</a>
+											</>
+										)}
+										{usable && row.original && (
+											<>
+												<span aria-hidden="true">·</span>
+												<button
+													type="button"
+													role="menuitem"
+													onClick={() => choose(row)}
+													className="agentx-focus-inset cursor-pointer rounded-agentx-quick-edit border-0 bg-transparent p-0 font-semibold text-agentx-bubble-row-ink underline-offset-2 hover:underline focus-visible:underline"
+												>
+													{
+														// translators: A button in the small menu over words on a translated page of the user's website; it opens the same page in the site's original language, where the words can be edited.
+														__('Edit original', 'extendify-local')
+													}
+												</button>
+											</>
+										)}
 									</span>
 								);
 							})}

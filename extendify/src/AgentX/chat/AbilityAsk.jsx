@@ -1,3 +1,4 @@
+import { ABILITY_FORMS } from '@agentx/chat/inline';
 import { OneButtonCard } from '@agentx/chat/OneButtonCard';
 import { alreadyOptimized, mediaOf, STATUS } from '@agentx/chat/OptimizeCard';
 import {
@@ -111,6 +112,7 @@ export const AbilityAsk = ({ part, onAnswer, onDirty, onTyped }) => {
 	return (
 		<OneButtonCard
 			{...card}
+			text={ABILITY_FORMS[name]?.ask?.(part.input ?? {}) ?? card.text}
 			busy={busy}
 			onPress={() => answer(run)}
 			onTyped={onTyped}

@@ -59,4 +59,25 @@ class MediaController
 
         return new \WP_REST_Response(['id' => (int) $id]);
     }
+
+    // Imagify's get-media-status sums every copy after, but only the main file before.
+    public static function optimized(\WP_REST_Request $request)
+    {
+        $id = (int) $request->get_param('id');
+        if (\get_post_meta($id, '_imagify_status', true) !== 'success') {
+            return new \WP_REST_Response(null);
+        }
+
+        $sizes = ((array) \get_post_meta($id, '_imagify_data', true))['sizes'] ?? [];
+        $before = (int) ($sizes['full']['original_size'] ?? 0);
+        $after = 0;
+        foreach (['full@imagify-avif', 'full@imagify-webp', 'full'] as $size) {
+            if (!empty($sizes[$size]['success']) && !empty($sizes[$size]['optimized_size'])) {
+                $after = (int) $sizes[$size]['optimized_size'];
+                break;
+            }
+        }
+
+        return new \WP_REST_Response($before && $after ? ['before' => $before, 'after' => $after] : null);
+    }
 }

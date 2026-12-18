@@ -12,9 +12,11 @@ import { Guide } from '@agentx/guide/Guide';
 import { DocumentIcon } from '@agentx/guide/icons';
 import { StoreGuide } from '@agentx/guide/store/StoreGuide';
 import { HAND_OFF_PARAM, handOff } from '@agentx/lib/hand-off';
+import { weglotTranslated } from '@agentx/lib/page-in-view';
 import { pastedMap } from '@agentx/lib/pasted-map';
 import { blockName } from '@agentx/lib/versions';
 import { Spinner } from '@agentx/spinner/Spinner';
+import { usePageStore } from '@agentx/state/page';
 import { useRunStore } from '@agentx/state/run';
 import { useShellStore } from '@agentx/state/shell';
 import { useStatusStore } from '@agentx/state/status';
@@ -99,6 +101,8 @@ const MARKDOWN =
 
 const markdownParts = {
 	a: ({ node: _node, ...link }) => <NewTabLink {...link} />,
+	// A reply's image loads on sight, so its URL could carry site data out.
+	img: () => null,
 	span: ({ node: _node, 'data-hex': hex, ...span }) =>
 		hex ? <Swatched hex={hex} /> : <span {...span} />,
 };
@@ -284,6 +288,21 @@ const Reply = ({ text, live, onGrow, onRevealed }) => {
 			<ReactMarkdown components={markdownParts} rehypePlugins={markdownPlugins}>
 				{shown}
 			</ReactMarkdown>
+		</div>
+	);
+};
+
+// Guides save straight to the site, so on a Weglot translation they'd overwrite the original words.
+const GuideLock = ({ children }) => {
+	const ref = useRef(null);
+	const locked = usePageStore((state) => weglotTranslated(state.page));
+	// React 18 drops a boolean inert.
+	useEffect(() => {
+		ref.current?.toggleAttribute('inert', locked);
+	}, [locked]);
+	return (
+		<div ref={ref} className={locked ? 'opacity-50' : undefined}>
+			{children}
 		</div>
 	);
 };
@@ -547,11 +566,18 @@ export const Messages = ({
 							if (block.guide === 'store') {
 								return shown(
 									'store-guide',
-									<StoreGuide key="store-guide" chat={chat} />,
+									<GuideLock key="store-guide">
+										<StoreGuide chat={chat} />
+									</GuideLock>,
 								);
 							}
 							if (block.guide) {
-								return shown('guide', <Guide key="guide" chat={chat} />);
+								return shown(
+									'guide',
+									<GuideLock key="guide">
+										<Guide chat={chat} />
+									</GuideLock>,
+								);
 							}
 							if (block.waiting) {
 								return block.waiting.toolCallId === waitingCard?.id

@@ -73,6 +73,7 @@ class Admin
         Refreshes::watch();
         PluginWrites::allow();
         PluginAbilities::register();
+        Weglot::refreshAfterWrites();
         SimplyBookSetup::register();
         WooProductImages::init();
         new Iubenda();
@@ -417,9 +418,13 @@ class Admin
         // A search page's title carries the query from the URL, so no tag may reach the script.
         $page = \wp_json_encode(self::pageInView(), JSON_HEX_TAG);
         $translated = Translations::plugin();
+        $original = $translated ? Translations::originalUrl() : null;
+        $editor = $translated === 'weglot' ? Translations::weglotEditorUrl() : null;
         \wp_print_inline_script_tag(
             'window.extAgentXDuotones = ' . \wp_json_encode(Presets::duotones(), JSON_HEX_TAG) . ';'
             . ($translated ? 'window.extAgentXTranslatedBy = ' . \wp_json_encode($translated) . ';' : '')
+            . ($original ? 'window.extAgentXOriginalUrl = ' . \wp_json_encode($original, JSON_HEX_TAG) . ';' : '')
+            . ($editor ? 'window.extAgentXWeglotEditorUrl = ' . \wp_json_encode($editor, JSON_HEX_TAG) . ';' : '')
             . 'window.extAgentXPage = ' . $page . ';'
             . 'window.frameElement?.dispatchEvent(new Event("extendify-agentx-page"));'
         );

@@ -3,6 +3,7 @@ import { attachPick } from '@agentx/lib/attach-pick';
 import { useGeneration } from '@agentx/lib/generation';
 import { currentImage, saveImage, uploadImage } from '@agentx/lib/site-images';
 import { useGuideStore } from '@agentx/state/guide';
+import { reportImage } from '@agentx/state/saved-image';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -48,6 +49,7 @@ export const GuideImageSheet = ({ chat, anchor }) => {
 			const image = await attach();
 			if (onImage) onImage(image);
 			else await saveImage(which, image);
+			reportImage(image);
 			close(true);
 			onDone?.(image);
 		} catch (error) {

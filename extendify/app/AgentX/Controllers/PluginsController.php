@@ -9,10 +9,12 @@ namespace Extendify\AgentX\Controllers;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\AgentX\Abilities;
+use Extendify\AgentX\PluginFacts;
 use Extendify\AgentX\Plugins;
 use Extendify\AgentX\Screens;
 use Extendify\AgentX\SiteFacts;
 use Extendify\AgentX\StoreGuide;
+use Extendify\AgentX\Translations;
 
 /**
  * Lists the site's plugins, abilities and summary again, and installs the plugin the user picked.
@@ -40,6 +42,11 @@ class PluginsController
         ]);
     }
 
+    public static function translatedHome(\WP_REST_Request $request)
+    {
+        return new \WP_REST_Response(Translations::weglotHome((string) $request->get_param('language')));
+    }
+
     public static function install(\WP_REST_Request $request)
     {
         $params = $request->get_json_params() ?: [];
@@ -58,5 +65,10 @@ class PluginsController
         $params = $request->get_json_params() ?: [];
         $updated = Plugins::update((string) ($params['file'] ?? ''));
         return \is_wp_error($updated) ? $updated : new \WP_REST_Response($updated);
+    }
+
+    public static function imagifyQuota()
+    {
+        return new \WP_REST_Response(PluginFacts::readQuota());
     }
 }

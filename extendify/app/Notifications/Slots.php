@@ -24,6 +24,7 @@ class Slots
     const FRONTEND_BOTTOM = 'frontend-bottom';
     const FRONTEND_TOPBAR = 'frontend-topbar';
     const FRONTEND_MODAL = 'frontend-modal';
+    const TASK_CENTER = 'task-center';
 
     /**
      * A slot missing from src/Notifications/slots.js renders nothing.
@@ -38,6 +39,7 @@ class Slots
         self::FRONTEND_BOTTOM,
         self::FRONTEND_TOPBAR,
         self::FRONTEND_MODAL,
+        self::TASK_CENTER,
     ];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 

@@ -64,7 +64,10 @@ export const InsertMenu = ({
 	};
 
 	const plainTextToBlocks = (plainText) => {
-		const blocks = pasteHandler({ plainText: plainText });
+		// A block comment makes pasteHandler skip its filter and keep raw HTML blocks.
+		const blocks = pasteHandler({
+			plainText: plainText.replace(/<!--[\s\S]*?(-->|$)/g, ''),
+		});
 		if (!Array.isArray(blocks)) {
 			return [createBlock('core/paragraph', { content: blocks })];
 		}

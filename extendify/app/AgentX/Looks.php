@@ -14,7 +14,7 @@ defined('ABSPATH') || die('No direct access.');
 class Looks
 {
     // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
-    const COUNT = 8;
+    const COUNT = 9;
 
     /**
      * Each look's id and the draft picks that make it.

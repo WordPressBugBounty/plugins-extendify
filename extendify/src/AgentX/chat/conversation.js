@@ -20,7 +20,7 @@ import { photosOnPage } from '@agentx/lib/library-photo';
 import { lookups } from '@agentx/lib/lookups';
 import { markActed } from '@agentx/lib/nudges';
 import { blocksOnScreen, sectionsInOrder } from '@agentx/lib/outline';
-import { pageInView } from '@agentx/lib/page-in-view';
+import { pageInView, weglotTranslated } from '@agentx/lib/page-in-view';
 import {
 	blockById,
 	focusBlock,
@@ -173,7 +173,8 @@ const changed = (part) => {
 		!open &&
 		!canceled &&
 		!typed &&
-		!unchanged
+		// An edit lists the ops it left as they were; only a profile save says the whole call was.
+		unchanged !== true
 	);
 };
 
@@ -493,7 +494,7 @@ const fullOnlyIn = (messages, kept) =>
 				},
 	);
 
-// The backend keeps the abilities under this hash, so they go in full only once.
+// A cheap fingerprint, so an unchanged message isn't saved again.
 export const keyOf = (value) => {
 	const text = JSON.stringify(value ?? []);
 	let first = 0xdeadbeef;
@@ -512,23 +513,6 @@ export const keyOf = (value) => {
 	return (4294967296 * (2097151 & second) + (first >>> 0)).toString(36);
 };
 
-let heldKey = null;
-
-// The backend's copy of the abilities ran out, so this request goes again in full.
-export const sendWithAbilities = async (url, init, send = fetch) => {
-	const response = await send(url, init);
-	if (response.status !== 409) return response;
-	const answer = await response
-		.clone()
-		.json()
-		.catch(() => null);
-	if (answer?.status !== 'abilities-missing') return response;
-	const { abilities } = usePluginsStore.getState();
-	const body = { ...JSON.parse(init.body), abilities };
-	heldKey = body.abilitiesKey;
-	return send(url, { ...init, body: JSON.stringify(body) });
-};
-
 // One per page load, since switching layouts remounts the panel.
 // The server cuts a run a reload left unfinished, so the saved chat opens as it is.
 export const conversation = new Chat({
@@ -538,7 +522,7 @@ export const conversation = new Chat({
 		api: `${AI_HOST}/api/agentx`,
 		// The AI SDK's own error keeps the body but drops the status.
 		fetch: async (url, init) => {
-			const response = await sendWithAbilities(url, init);
+			const response = await fetch(url, init);
 			if (response.ok) return response;
 			throw Object.assign(new Error(await response.text()), {
 				status: response.status,
@@ -595,9 +579,6 @@ export const conversation = new Chat({
 			lastBody = body;
 			const { abilities, plugins, summary } = usePluginsStore.getState();
 			const { screens, drafts } = useScreensStore.getState();
-			const abilitiesKey = keyOf(abilities);
-			const held = abilitiesKey === heldKey;
-			heldKey = abilitiesKey;
 			const draft = useDraftStore.getState();
 			const recent = messages
 				.filter(
@@ -633,8 +614,7 @@ export const conversation = new Chat({
 					presets: presetsOf(),
 					workflow: body?.workflow,
 					locale: wpLanguage,
-					...(!held && { abilities }),
-					abilitiesKey,
+					abilities,
 					abilityContext: abilityContext(selection),
 					openForms: openForms(messages),
 					sentForm: body?.sentForm,
@@ -843,7 +823,10 @@ const runHere = ({ toolName, toolCallId, input }) => {
 		);
 	});
 	const running = Promise.race([
-		runTool(toolName, input, { toolCallId }).then(
+		runTool(toolName, input, {
+			toolCallId,
+			messages: conversation.messages,
+		}).then(
 			(output) => ({ ...tool, output }),
 			// The model reads the error and tells the user, so the turn never ends silently.
 			(error) => failed(error?.message || String(error)),
@@ -2207,6 +2190,7 @@ export const sendTask = (nudge) => {
 
 // Text typed mid-run goes as one turn when it's done; a routed request goes as another.
 export const submit = (text, options) => {
+	if (weglotTranslated(pageInView())) return;
 	if (useRunStore.getState().working) return queueSend(text, options);
 	const queue = useQueueStore.getState();
 	if (!queue.text) return sendText(text, options);
@@ -2450,6 +2434,7 @@ if (
 
 // The user's words, then the guide, with no request to the agent.
 export const startStoreGuide = (text, { nudge, from } = {}) => {
+	if (weglotTranslated(pageInView())) return;
 	conversation.messages = [
 		...conversation.messages,
 		{
@@ -2464,6 +2449,7 @@ export const startStoreGuide = (text, { nudge, from } = {}) => {
 
 // The agent never sees it; one put in again moves to the newest place in the chat.
 export const insertStoreGuide = (from) => {
+	if (weglotTranslated(pageInView())) return;
 	conversation.messages = [
 		...conversation.messages.filter(
 			({ parts }) =>
@@ -2525,20 +2511,23 @@ export const saveConversation = () => {
 const roomFor = (messages) =>
 	messages.at(-1)?.role !== 'user' && !waitsOnUser(messages);
 
-export const addPluginMessage = async (message) => {
+// A wrap-up asked for as the run ended would stream into whatever is added now.
+export const quiet = async () => {
 	await idle();
-	// A wrap-up asked for as the run ended would stream into this message.
-	if (requesting()) {
-		await new Promise((resolve) => setTimeout(resolve));
-		return addPluginMessage(message);
-	}
+	if (!requesting()) return;
+	await new Promise((resolve) => setTimeout(resolve));
+	return quiet();
+};
+
+export const addPluginMessage = async (message) => {
+	await quiet();
 	if (!roomFor(conversation.messages)) return false;
 	conversation.messages = [...conversation.messages, message];
 	saveConversation();
 	return true;
 };
 
-// Written into the saved message, so a reload still shows the card answered.
+// Written into the saved message, so a reload keeps the card out of the chat.
 export const answerProactive = (messageId) =>
 	whenIdle(() => {
 		conversation.messages = conversation.messages.map((message) =>

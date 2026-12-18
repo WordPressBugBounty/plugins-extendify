@@ -11,7 +11,10 @@ import { handleSitePlugins } from '@auto-launch/fetchers/get-plugins';
 import { handleSiteProfile } from '@auto-launch/fetchers/get-profile';
 import { handleSiteStrings } from '@auto-launch/fetchers/get-strings';
 import { handleSiteStyle } from '@auto-launch/fetchers/get-style';
-import { businessInfoOf } from '@auto-launch/functions/business-info';
+import {
+	businessInfoOf,
+	headerPhoneOf,
+} from '@auto-launch/functions/business-info';
 import {
 	installFontFamilies,
 	mergeFontsIntoVariation,
@@ -32,6 +35,7 @@ import {
 	injectWooCommerceIcons,
 	stripNavigation,
 	stripSocialLinks,
+	stripWooCommerceIcons,
 	updateMobileMenuNav,
 	updateNavAttributes,
 } from '@auto-launch/functions/nav';
@@ -55,6 +59,7 @@ import {
 	replacePlaceholderPatterns,
 	reportFailedDependencies,
 	reportInactivePlugins,
+	siteWants,
 } from '@auto-launch/functions/plugins';
 import {
 	postLaunchFunctions,
@@ -414,8 +419,7 @@ export const useCreateSite = () => {
 				objective,
 			});
 			const phone =
-				(typeof siteProfile.phoneNumber === 'string' &&
-					siteProfile.phoneNumber) ||
+				headerPhoneOf(siteProfile.phoneNumber) ||
 				// translators: Use a number that is appropriate for the locale. It does not need to be this exact number. This is a placeholder phone number. For example, in pt_BR you could use (11) 91234-5678.
 				__('206-555-0100', 'extendify-local');
 			const shown =
@@ -468,6 +472,31 @@ export const useCreateSite = () => {
 			}
 
 			const activePlugins = await getActivePlugins();
+			const secondLanguage = data.urlParams?.multilingual;
+			// Weglot's project takes seconds to create; it runs alongside the page builds.
+			const weglotConnected = alreadyActive(activePlugins, 'weglot')
+				? apiFetchWithTimeout(
+						{
+							path: '/extendify/v1/auto-launch/weglot-project',
+							method: 'POST',
+							data: {
+								targetLocale:
+									typeof secondLanguage === 'string'
+										? secondLanguage
+										: undefined,
+							},
+						},
+						60000,
+					)
+						.then((res) => res?.connected)
+						.catch(() => false)
+				: null;
+			const wants = siteWants({ siteProfile, sitePlugins });
+			const storeReady =
+				wants.store && alreadyActive(activePlugins, 'woocommerce');
+			const coursesReady =
+				wants.courses &&
+				alreadyActive(activePlugins, 'learning-management-system');
 			// Keep plugin pages in the nav but skip creating the page itself.
 			const reservedSlugs = new Set(
 				PLUGIN_OWNED_PAGES.filter(
@@ -540,7 +569,11 @@ export const useCreateSite = () => {
 				imprint = await addImprintPage({ siteStyle }).catch(() => null);
 			}
 
-			const secondLanguage = data.urlParams?.multilingual;
+			if (weglotConnected) {
+				checkIn({
+					stage: (await weglotConnected) ? 'weglot_connected' : 'weglot_failed',
+				});
+			}
 			if (typeof secondLanguage === 'string') {
 				if (alreadyActive(activePlugins, 'translatepress-multilingual')) {
 					const added = await addSecondLanguage(secondLanguage);
@@ -548,22 +581,13 @@ export const useCreateSite = () => {
 						stage: added ? 'second_language_added' : 'second_language_failed',
 					});
 				}
-				if (alreadyActive(activePlugins, 'weglot')) {
-					await updateOption(
-						'extendify_weglot_target_locale',
-						secondLanguage,
-					).catch(() => null);
-				}
 				setData('urlParams', {
 					...useLaunchDataStore.getState().urlParams,
 					multilingual: undefined,
 				});
 			}
 
-			const sells = ['woocommerce', 'learning-management-system'].some((slug) =>
-				alreadyActive(activePlugins, slug),
-			);
-			if (sells) {
+			if (storeReady || coursesReady) {
 				// Before the imports, which ask for prices in the store's currency.
 				await apiFetchWithTimeout({
 					path: '/extendify/v1/auto-launch/store-defaults',
@@ -572,7 +596,7 @@ export const useCreateSite = () => {
 			}
 
 			const pluginPages = [];
-			if (alreadyActive(activePlugins, 'woocommerce')) {
+			if (storeReady) {
 				if (!skipSampleContent) {
 					checkIn({ stage: 'import_woocommerce_products' });
 					addStatusMessage(
@@ -587,14 +611,14 @@ export const useCreateSite = () => {
 				const shopPage = id ? await getPageById(id) : null;
 				if (shopPage) pluginPages.push(shopPage);
 			}
-			if (alreadyActive(activePlugins, 'the-events-calendar')) {
+			if (wants.events && alreadyActive(activePlugins, 'the-events-calendar')) {
 				pluginPages.push({
 					title: { rendered: __('Events', 'extendify-local') },
 					slug: 'events',
 					link: `${homeUrl}/events`,
 				});
 			}
-			if (alreadyActive(activePlugins, 'learning-management-system')) {
+			if (coursesReady) {
 				await apiFetchWithTimeout({
 					path: '/extendify/v1/auto-launch/enable-masteriyo-woo-integration',
 					method: 'POST',
@@ -651,9 +675,9 @@ export const useCreateSite = () => {
 			const pagesWithLinksUpdated = linksResult.wpPages;
 			headerCode = linksResult.headerCode;
 			extrasPartContent = linksResult.extrasPartContent;
-			if (alreadyActive(activePlugins, 'woocommerce')) {
-				headerCode = injectWooCommerceIcons(headerCode);
-			}
+			headerCode = storeReady
+				? injectWooCommerceIcons(headerCode)
+				: stripWooCommerceIcons(headerCode);
 			await updateTemplatePart('extendable/header', headerCode);
 			if (extrasPartContent !== null) {
 				await updateTemplatePart('extendable/header-extras', extrasPartContent);

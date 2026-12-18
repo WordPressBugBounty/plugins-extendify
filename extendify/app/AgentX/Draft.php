@@ -525,7 +525,7 @@ class Draft
     }
 
     // Ids are positions, so the edit answers with every id it moved, for the steps still to run.
-    private static function editBlock($id, array $change)
+    private static function editBlock($id, array $change, $spread = true)
     {
         if (($change['op'] ?? '') === 'rename') {
             return self::renamePost($change);
@@ -643,6 +643,10 @@ class Draft
                 + self::linkLabelOf($op, $made)
                 + self::settingsOf($change)
                 + self::wordsOf($op, $block, $now)]);
+            if ($wholePart && $spread) {
+                self::removePartElsewhere($source, $block['attrs']['slug'], $change);
+            }
+
             // Read by the chat's map preview.
             $map = $now && $now['blockName'] === 'core/html' ? Edits\Maps::drawn($now['innerHTML']) : null;
             return $written
@@ -659,6 +663,41 @@ class Draft
                 $unpick();
             }
         }
+    }
+
+    // Each layout holds its own copy of the part; removed from one, it stays on the rest.
+    private static function removePartElsewhere($source, $slug, array $change)
+    {
+        if (strpos($source, 'template:') !== 0) {
+            return;
+        }
+
+        foreach (\get_block_templates([], 'wp_template') as $template) {
+            $other = 'template:' . $template->id;
+            $blocks = $other === $source ? [] : \parse_blocks(BlockIds::content($other, self::HOOKS) ?? '');
+            $path = self::partIn($blocks, $slug);
+            if ($path !== null) {
+                self::editBlock("{$other}:" . implode('.', $path), $change, false);
+            }
+        }
+    }
+
+    private static function partIn(array $blocks, $slug)
+    {
+        foreach (array_values(Tree::named($blocks)) as $index => $block) {
+            $attrs = $block['attrs'];
+            $mine = ($attrs['theme'] ?? \get_stylesheet()) === \get_stylesheet();
+            if ($block['blockName'] === 'core/template-part' && ($attrs['slug'] ?? '') === $slug && $mine) {
+                return [$index];
+            }
+
+            $inside = self::partIn($block['innerBlocks'], $slug);
+            if ($inside !== null) {
+                return array_merge([$index], $inside);
+            }
+        }
+
+        return null;
     }
 
     // A page with no blocks has none to add beside, so the theme's header goes in at its top.

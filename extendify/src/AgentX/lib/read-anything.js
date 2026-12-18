@@ -146,14 +146,23 @@ const pictureOf = (image) => {
 	};
 };
 
+// An inline script holds the admin's REST nonce.
+const wordsOf = (element) => {
+	if (element.localName === 'img' || element.closest(`head, ${UNSEEN}`)) {
+		return '';
+	}
+	if (element.checkVisibility?.()) return element.innerText;
+	// innerText of an element not drawn is its textContent, scripts included.
+	const copy = element.cloneNode(true);
+	for (const hidden of copy.querySelectorAll(UNSEEN.join())) hidden.remove();
+	return copy.textContent;
+};
+
 const describe = (element) => {
 	const block = element.closest(`[${BLOCK}]`);
 	const inHead = Boolean(element.closest('head'));
 	const box = element.getBoundingClientRect();
-	const words = squeezed(
-		element.localName === 'img' ? '' : element.innerText || element.textContent,
-		WORDS_LENGTH,
-	);
+	const words = squeezed(wordsOf(element), WORDS_LENGTH);
 	const attributes = Object.fromEntries(
 		ATTRIBUTES.filter((name) => element.hasAttribute(name)).map((name) => [
 			name,
@@ -333,8 +342,16 @@ const listed = ({
 	...(featured !== undefined && { featuredImage: featured || 'none' }),
 });
 
+// A model-written id in the path could add `?_method=POST` and turn this read into a write.
+const ID_SHAPES = {
+	templates: /^[\w.-]+\/\/[\w-]+$/,
+	'template-parts': /^[\w.-]+\/\/[\w-]+$/,
+};
+const validId = (route, id) => (ID_SHAPES[route] ?? /^\d+$/).test(String(id));
+
 const listOrOne = async (route, { search, id }) => {
 	if (id) {
+		if (!validId(route, id)) return { failed: true, code: 'invalid-id' };
 		const one = await apiFetch({
 			path: addQueryArgs(`/wp/v2/${route}/${id}`, { context: 'edit' }),
 		});

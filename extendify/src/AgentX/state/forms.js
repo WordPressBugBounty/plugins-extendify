@@ -1,15 +1,16 @@
 import { formOf, mergedForm } from '@agentx/chat/forms';
 import { useFieldTypesStore } from '@agentx/lib/abilities';
+import { useWeglotLanguagesStore } from '@agentx/lib/weglot-languages';
 import { create } from 'zustand';
 
 // Forms the user hasn't sent or closed; a message typed past one leaves it open.
 export const useFormsStore = create(() => ({ forms: [] }));
 
-// A field card drawn before the site's field types came in shows Type as a text box until they do.
-useFieldTypesStore.subscribe(() =>
+// A card drawn before its list came in shows a text box until it does.
+const redrawn = (tool) => () =>
 	useFormsStore.setState(({ forms }) => ({
 		forms: forms.map((form) => {
-			if (form.tool !== 'wpforms__add-field') return form;
+			if (form.tool !== tool) return form;
 			const drawn = formOf({
 				type: `tool-${form.tool}`,
 				toolCallId: form.call,
@@ -17,8 +18,10 @@ useFieldTypesStore.subscribe(() =>
 			});
 			return drawn ? { ...form, fields: drawn.fields } : form;
 		}),
-	})),
-);
+	}));
+
+useFieldTypesStore.subscribe(redrawn('wpforms__add-field'));
+useWeglotLanguagesStore.subscribe(redrawn('weglot__add-language'));
 
 const changed = (id, change) =>
 	useFormsStore.setState(({ forms }) => ({

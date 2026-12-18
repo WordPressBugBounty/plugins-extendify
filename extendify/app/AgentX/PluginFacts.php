@@ -83,6 +83,27 @@ class PluginFacts
         \update_option(self::OPTION, $stored, false);
     }
 
+    /**
+     * Reads the quota now. Leaves checkedAt alone, or the day's coverage read would be skipped.
+     *
+     * @return array|null
+     */
+    public static function readQuota()
+    {
+        if (!self::readsImagify()) {
+            return null;
+        }
+
+        // Imagify caches the account five minutes, so it can predate the refusal.
+        \delete_transient('imagify_user_cache');
+        $quota = self::quotaOf(\get_imagify_user());
+        if ($quota) {
+            \update_option(self::OPTION, array_merge(self::stored(), ['imagify-quota' => $quota]), false);
+        }
+
+        return $quota;
+    }
+
     private static function quotaOf($user)
     {
         if (\is_wp_error($user) || !is_object($user)) {

@@ -1,4 +1,5 @@
 import { showSaved } from '@agentx/lib/settings';
+import { usePluginNamesStore } from '@agentx/state/plugin-names';
 import { usePluginsStore } from '@agentx/state/plugins';
 import { useScreensStore } from '@agentx/state/screens';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
@@ -87,6 +88,50 @@ export const searchPlugins = async ({ query }) => {
 				installed: Boolean(here(plugin.slug)),
 			})),
 	};
+};
+
+// Module-level so a card shown again doesn't ask the directory twice.
+const askedNames = new Set();
+
+export const lookUpPlugins = (slugs) => {
+	const { found } = usePluginNamesStore.getState();
+	const unknown = slugs.filter((slug) => !askedNames.has(slug) && !found[slug]);
+	const record = (slug, value) =>
+		usePluginNamesStore.setState((state) => ({
+			found: { ...state.found, [slug]: value },
+		}));
+	for (const slug of unknown) {
+		askedNames.add(slug);
+		// Started in a promise so a fetch that throws can't take the card down with it.
+		Promise.resolve()
+			.then(() =>
+				fetch(
+					addQueryArgs(SEARCH_URL, {
+						action: 'plugin_information',
+						request: {
+							slug,
+							fields: {
+								...Object.fromEntries(UNUSED.map((field) => [field, 0])),
+								short_description: 1,
+							},
+						},
+					}),
+				),
+			)
+			.then((response) => (response.ok ? response.json() : null))
+			.catch(() => null)
+			.then((info) =>
+				record(
+					slug,
+					typeof info?.name === 'string' && info.slug === slug
+						? {
+								name: shortName(plainText(info.name)),
+								description: plainText(info.short_description ?? ''),
+							}
+						: { missing: true },
+				),
+			);
+	}
 };
 
 // WordPress builds the dashboard menu only on a dashboard page, which is where the plugin keeps its screens.

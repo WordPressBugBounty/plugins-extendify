@@ -200,6 +200,8 @@ const OPS = {
 			__('Changed the %s caption', 'extendify-local'),
 			name,
 		),
+	// translators: One edit that took the photo off a section, which now shows only its color, in the AI Agent's list of unsaved changes.
+	'no-image': () => __('Took the photo off', 'extendify-local'),
 	image: (name) =>
 		sprintf(
 			// translators: %s is a kind of block, like Image or Cover. One edit that swapped the picture the block shows, in the AI Agent's list of unsaved changes.

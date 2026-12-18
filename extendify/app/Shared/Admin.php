@@ -18,6 +18,7 @@ use Extendify\Shared\Services\ApexDomain\ApexDomain;
 use Extendify\Shared\Services\Escaper;
 use Extendify\Shared\Services\PluginDependencies\SimplyBook;
 use Extendify\Shared\Services\PluginsActivation\Imagify as ImagifyActivation;
+use Extendify\Shared\Services\PluginsActivation\LovedByAI as LovedByAIActivation;
 use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation;
 use Extendify\Shared\Services\PluginsActivation\SimplyBook as SimplyBookActivation;
 use Extendify\Shared\Services\PluginsActivation\TranslatePress as TranslatePressActivation;
@@ -167,6 +168,7 @@ class Admin
 
         $activations = [
             ImagifyActivation::class,
+            LovedByAIActivation::class,
             MetricoolActivation::class,
             SimplyBookActivation::class,
             TranslatePressActivation::class,

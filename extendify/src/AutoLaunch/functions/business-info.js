@@ -15,3 +15,13 @@ export const businessInfoOf = (siteProfile, { shown = '' } = {}) => {
 		...(phone && !own && { sample: ['phone'] }),
 	};
 };
+
+// Scraped from the old site, and written into the header's markup as is.
+const MARKUP = /[<>"'`\\&]/;
+export const headerPhoneOf = (value) =>
+	typeof value === 'string' &&
+	value.length <= 40 &&
+	!MARKUP.test(value) &&
+	(value.match(/\d/g)?.length ?? 0) >= 5
+		? value
+		: null;

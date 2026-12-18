@@ -166,6 +166,9 @@ export const pluginsActivation = {
 	weglot: {
 		createAccountCallback: createAccount,
 	},
+	'lovedbyai-seo-for-llms-and-ai-search': {
+		createAccountCallback: createAccount,
+	},
 	metricool: {
 		createAccountCallback: async ({
 			scriptData,

@@ -163,15 +163,18 @@ class EventsCalendar extends Plugin
             'EventEndDate' => $end->format($date),
             'EventEndHour' => $end->format('H'),
             'EventEndMinute' => $end->format('i'),
-            'EventCost' => $input['cost'] ?? $now['cost'] ?? '',
+            'EventCost' => \sanitize_text_field($input['cost'] ?? $now['cost'] ?? ''),
         ];
-        foreach (['title' => 'post_title', 'description' => 'post_content'] as $key => $field) {
-            if (isset($input[$key])) {
-                $args[$field] = $input[$key];
-            }
+        // An admin's unfiltered_html skips kses, so model text could save a script on the event page.
+        if (isset($input['title'])) {
+            $args['post_title'] = \sanitize_text_field($input['title']);
         }
 
-        $venue = $input['venue'] ?? null;
+        if (isset($input['description'])) {
+            $args['post_content'] = \wp_kses_post($input['description']);
+        }
+
+        $venue = isset($input['venue']) ? \sanitize_text_field($input['venue']) : null;
         if ($venue !== null) {
             $found = \get_posts([
                 'post_type' => 'tribe_venue',

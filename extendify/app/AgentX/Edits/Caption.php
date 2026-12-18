@@ -29,11 +29,16 @@ class Caption extends Edit
         }
 
         $caption = trim(\wp_kses((string) ($args['caption'] ?? ''), self::INLINE));
+        // kses keeps comments, and a block comment would close the image block on the next parse.
+        $caption = str_replace('<!--', '', preg_replace('/<!--.*?-->/s', '', $caption));
         $html = preg_replace('#<figcaption\b[^>]*>.*?</figcaption>#s', '', $html);
         if ($caption !== '') {
-            $html = preg_replace(
+            // A callback, so a "$1" in the caption isn't read as a back-reference.
+            $html = preg_replace_callback(
                 '#</figure>(\s*)$#',
-                '<figcaption class="wp-element-caption">' . $caption . '</figcaption></figure>$1',
+                function ($match) use ($caption) {
+                    return '<figcaption class="wp-element-caption">' . $caption . '</figcaption></figure>' . $match[1];
+                },
                 $html,
                 1
             );

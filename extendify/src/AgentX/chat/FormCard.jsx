@@ -47,8 +47,8 @@ const useCap = (chat) => {
 };
 
 // The model can name a select with nothing to pick from.
-const kindOf = ({ type, options }) =>
-	type === 'select' && !options?.length ? 'text' : type;
+const kindOf = ({ type, options, loading }) =>
+	type === 'select' && !options?.length && !loading ? 'text' : type;
 
 const optionOf = (option) =>
 	typeof option === 'object' ? option : { value: option, label: option };
@@ -145,14 +145,30 @@ const Control = ({ id, field, value, onChange, chat, floating, demo }) => {
 			// The browser's own arrow sits flush against the field's edge.
 			return (
 				<div className="relative">
-					<select {...shared} className={`${FIELD} appearance-none pe-9`}>
-						{!field.required && <option value="" />}
-						{field.options.map(optionOf).map((option) => (
-							<option key={option.value} value={option.value}>
-								{option.label}
+					{field.loading ? (
+						<select
+							{...shared}
+							value=""
+							disabled
+							className={`${FIELD} appearance-none pe-9`}
+						>
+							<option value="">
+								{
+									// translators: Shown in a menu on the AI Agent's form while its choices are still loading.
+									__('Loading…', 'extendify-local')
+								}
 							</option>
-						))}
-					</select>
+						</select>
+					) : (
+						<select {...shared} className={`${FIELD} appearance-none pe-9`}>
+							{!field.required && <option value="" />}
+							{field.options.map(optionOf).map((option) => (
+								<option key={option.value} value={option.value}>
+									{option.label}
+								</option>
+							))}
+						</select>
+					)}
 					<Icon
 						icon={chevronDown}
 						size={20}

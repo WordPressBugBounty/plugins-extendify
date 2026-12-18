@@ -8,6 +8,7 @@ import {
 	uploadImage,
 } from '@agentx/lib/site-images';
 import { useGuideStore } from '@agentx/state/guide';
+import { reportImage } from '@agentx/state/saved-image';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -66,6 +67,7 @@ export const ImageStep = ({ which }) => {
 				which === 'icon' ? await squared(picked) : picked,
 			);
 			await saveImage(which, image);
+			reportImage(image);
 			saved(image);
 		} catch {
 			setProblem(true);

@@ -71,6 +71,138 @@ const backdropOf = (element) => {
 	return 'rgb(255, 255, 255)';
 };
 
+const RGB = /rgba?\(([^)]+)\)/;
+
+const channelsOf = (color) => {
+	const [r, g, b, a = 1] = (RGB.exec(color)?.[1] ?? '')
+		.split(/[\s,/]+/)
+		.filter(Boolean)
+		.map(Number);
+	return [r, g, b].every(Number.isFinite) ? { r, g, b, a } : null;
+};
+
+const opacityOf = (view, node, top) => {
+	let amount = 1;
+	for (let at = node; at && at !== top; at = at.parentElement) {
+		const value = Number.parseFloat(view.getComputedStyle(at).opacity);
+		amount *= Number.isFinite(value) ? value : 1;
+	}
+	return amount;
+};
+
+const PICTURES = 'img, video, picture';
+
+const paintsOf = (view, node, amount, { laid = false, own = false } = {}) => {
+	const found = [];
+	const layer = (style) => {
+		const image = style.backgroundImage;
+		if (image && image !== 'none') {
+			found.push(
+				/url\(/.test(image)
+					? { photo: true, amount }
+					: {
+							gradient: image.match(/rgba?\([^)]+\)/g) ?? [],
+							amount,
+						},
+			);
+		}
+		const color = channelsOf(style.backgroundColor);
+		if (color?.a) found.push({ color, amount: amount * color.a });
+	};
+	const style = view.getComputedStyle(node);
+	// An overlay only matters over a picture, and reading a pseudo-element's style isn't free.
+	if (/url\(/.test(style.backgroundImage ?? '')) {
+		const before = view.getComputedStyle(node, '::before');
+		if (before?.content && before.content !== 'none') layer(before);
+	}
+	if (
+		!own &&
+		(node.matches(PICTURES) || (laid && node.querySelector(PICTURES)))
+	) {
+		found.push({ photo: true, amount });
+	}
+	layer(style);
+	return found;
+};
+
+const LAID_OVER = ['absolute', 'fixed'];
+
+// Layers drawn beside the words rather than under them in the markup, like a cover's photo and tint.
+const stackBehind = (element) => {
+	const view = element.ownerDocument?.defaultView;
+	if (!view?.getComputedStyle) return [];
+	const box = element.getBoundingClientRect();
+	const x = box.left + box.width / 2;
+	const y = box.top + box.height / 2;
+	const covers = (node) => {
+		const at = node.getBoundingClientRect();
+		return x >= at.left && x <= at.right && y >= at.top && y <= at.bottom;
+	};
+	const layers = [];
+	for (
+		let child = element, parent = element.parentElement;
+		child;
+		child = parent, parent = parent?.parentElement
+	) {
+		layers.push(
+			...paintsOf(view, child, opacityOf(view, child, null), {
+				own: child === element,
+			}),
+		);
+		if (!parent) break;
+		const under = [...parent.children]
+			.slice(0, [...parent.children].indexOf(child))
+			.filter(
+				(node) =>
+					LAID_OVER.includes(view.getComputedStyle(node).position) &&
+					covers(node),
+			)
+			.reverse();
+		for (const node of under) {
+			layers.push(
+				...paintsOf(view, node, opacityOf(view, node, null), { laid: true }),
+			);
+		}
+		if (layers.some(({ amount }) => amount >= 0.99)) break;
+	}
+	const shown = layers.filter(({ amount }) => amount >= 0.01);
+	const solid = shown.findIndex(({ amount }) => amount >= 0.99);
+	return solid === -1 ? shown : shown.slice(0, solid + 1);
+};
+
+const rgbOf = ({ r, g, b }) =>
+	`rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+
+const blended = (layers) => {
+	let under = { r: 255, g: 255, b: 255 };
+	for (const { color, amount } of [...layers].reverse()) {
+		if (!color) return null;
+		under = {
+			r: color.r * amount + under.r * (1 - amount),
+			g: color.g * amount + under.g * (1 - amount),
+			b: color.b * amount + under.b * (1 - amount),
+		};
+	}
+	return rgbOf(under);
+};
+
+const share = (amount) =>
+	amount >= 0.99 ? '' : ` at ${Math.round(amount * 100)}%`;
+
+const sayLayer = ({ photo, gradient, color, amount }) =>
+	photo
+		? `a photo${share(amount)}`
+		: gradient
+			? `a gradient of ${gradient.join(' and ')}${share(amount)}`
+			: `${rgbOf(color)}${share(amount)}`;
+
+// What the browser draws behind the words, when a color alone can't say it.
+const behindOf = (element) => {
+	const layers = stackBehind(element);
+	if (blended(layers)) return '';
+	return layers.map(sayLayer).join(' over ');
+};
+
 const SIDE_ALIGNED = ['alignleft', 'alignright', 'alignfull'];
 
 // A constrained layout centers what's in it with !important side margins, so a block's own do nothing.
@@ -233,6 +365,32 @@ const backdropOfPicture = (element) => {
 	];
 };
 
+const WORDS = 'h1, h2, h3, h4, h5, h6, p, li, blockquote';
+
+// A part's own text color says nothing about words inside that set their own.
+export const wordsIn = (element) =>
+	element.querySelector(`[${BLOCK}]`)
+		? ([...element.querySelectorAll(WORDS)].find(
+				(node) => node.textContent.trim() && !node.closest('.wp-block-button'),
+			) ?? null)
+		: null;
+
+const wordsOf = (element) => {
+	const words = wordsIn(element);
+	return words
+		? element.ownerDocument.defaultView.getComputedStyle(words).color
+		: null;
+};
+
+// A cover's color is the layer over its picture, which its own computed style never shows.
+const tintOf = (element) => {
+	if (element.getAttribute(BLOCK_TYPE) !== 'core/cover') return null;
+	const layer = element.querySelector(':scope > .wp-block-cover__background');
+	if (!layer) return null;
+	const style = element.ownerDocument.defaultView.getComputedStyle(layer);
+	return style.backgroundImage !== 'none' ? 'gradient' : style.backgroundColor;
+};
+
 // A button's look is its link's, not its wrapper's.
 const computedOf = (element, { sizes = false } = {}) => {
 	const target =
@@ -247,7 +405,8 @@ const computedOf = (element, { sizes = false } = {}) => {
 				property,
 				style.getPropertyValue(property),
 			]),
-			['backdrop', backdropOf(target)],
+			['backdrop', blended(stackBehind(target)) ?? backdropOf(target)],
+			['behind', behindOf(target)],
 			['pinned', pinnedOf(element)],
 			['x', `${Math.round(element.getBoundingClientRect().left)}px`],
 			['page', `${element.ownerDocument.documentElement.clientWidth}px`],
@@ -258,6 +417,8 @@ const computedOf = (element, { sizes = false } = {}) => {
 			['picture', pictureOf(element)],
 			['sizes', sizes && sizesDrawn(element)],
 			['ink', inkOf(target)],
+			['tint', tintOf(element)],
+			['words', wordsOf(element)],
 			['own-background', ownBackground(element)],
 			...backdropOfPicture(element),
 		].filter(([, value]) => value),
@@ -272,6 +433,7 @@ export const looksOf = (doc, id) => {
 	if (!seen) return null;
 	const {
 		backdrop: _,
+		behind: _______,
 		pinned: __,
 		x: ___,
 		width: ____,

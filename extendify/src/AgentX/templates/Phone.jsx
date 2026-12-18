@@ -88,9 +88,10 @@ export const Phone = ({ chat, toolbar, site, slot, startOpen }) => {
 
 	return (
 		<div className="relative flex size-full flex-col">
+			{/* Without the margin, the closed sheet hides widgets the site pins to the bottom. */}
 			<div
 				id="extendify-agentx-site-box"
-				className="relative min-h-0 flex-1 overflow-hidden bg-agentx-site"
+				className="relative mb-15 min-h-0 flex-1 overflow-hidden bg-agentx-site"
 			>
 				{site}
 			</div>

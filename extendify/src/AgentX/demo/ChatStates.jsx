@@ -3242,6 +3242,23 @@ export const STATES = {
 		messages: wrappedUp(teamAdded(), TEAM_DONE),
 		bell: { 'imagify-quota': { used: '20MB' } },
 	},
+	taskCenterBell: {
+		label: 'A notification from the task-center slot, under the bell',
+		messages: wrappedUp(teamAdded(), TEAM_DONE),
+		bell: {
+			'task-center': [
+				{
+					slug: 'demo-task-center',
+					slots: ['task-center'],
+					title: 'Connect an AI assistant to your site',
+					'title-mobile': 'AI assistant',
+					'cta-label': 'Use Claude or ChatGPT to manage your site',
+					link: 'options-general.php?page=extendify-mcp',
+					icon: '',
+				},
+			],
+		},
+	},
 	imagifyOptimized: {
 		label: 'An image added, then what Imagify saved',
 		messages: [
@@ -3265,7 +3282,7 @@ export const STATES = {
 					icon: 'image',
 					button: 'See plans',
 				},
-				details: { url: 'https://imagify.io/pricing/' },
+				details: { url: 'https://app.imagify.io/subscription/' },
 			},
 		},
 	},
@@ -3631,6 +3648,7 @@ const GROUPS = [
 			'imagifyOutOfCredits',
 			'nextTask',
 			'menuTask',
+			'taskCenterBell',
 			'planMenuTask',
 			'siteGuideFinishedStore',
 			'siteGuideFinished',

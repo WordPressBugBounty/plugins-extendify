@@ -14,7 +14,9 @@ use Extendify\PartnerData;
 use Extendify\Shared\DataProvider\ResourceData;
 use Extendify\Shared\Services\AutoUpdate\AutoUpdate;
 use Extendify\Shared\Services\LaunchUpdate\LaunchUpdater;
+use Extendify\Shared\Services\OnboardingOptions;
 use Extendify\Shared\Services\Sanitizer;
+use Extendify\Shared\Services\WeglotProject;
 use Extendify\SiteVisibility;
 
 /**
@@ -31,8 +33,11 @@ class WPController
      */
     public static function updateOption($request)
     {
-        // TODO: Move unprefixed updates to the server, or create an allowlist.
         $params = $request->get_json_params();
+        if (!OnboardingOptions::allowed($params['option'] ?? null)) {
+            return OnboardingOptions::refusal();
+        }
+
         \update_option($params['option'], Sanitizer::sanitizeUnknown($params['value']));
 
         return new \WP_REST_Response('ok');
@@ -65,6 +70,10 @@ class WPController
      */
     public static function getOption($request)
     {
+        if (!OnboardingOptions::allowed($request->get_param('option'))) {
+            return OnboardingOptions::refusal();
+        }
+
         $value = \get_option($request->get_param('option'), null);
         return new \WP_REST_Response($value);
     }
@@ -99,6 +108,13 @@ class WPController
     public static function setStoreDefaults()
     {
         return new \WP_REST_Response(['currency' => StoreDefaults::apply()]);
+    }
+
+    public static function connectWeglot(\WP_REST_Request $request)
+    {
+        $locale = $request->get_param('targetLocale');
+        $result = WeglotProject::connect(is_string($locale) && $locale ? $locale : null);
+        return new \WP_REST_Response(['connected' => !\is_wp_error($result)]);
     }
 
     /**

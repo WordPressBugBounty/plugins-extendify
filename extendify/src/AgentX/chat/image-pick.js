@@ -15,7 +15,7 @@ import {
 	uploadImage,
 } from '@agentx/lib/site-images';
 import { chooseOn, useChooseStore } from '@agentx/state/choose-image';
-import { useSavedImageStore } from '@agentx/state/saved-image';
+import { reportImage, useSavedImageStore } from '@agentx/state/saved-image';
 import { flushSync, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
@@ -164,7 +164,7 @@ export const useImagePick = (part, { floating, onSaved } = {}) => {
 				done: changedText(which, place),
 				image: shownOf(image),
 			});
-			useSavedImageStore.setState({ image });
+			reportImage(image);
 			// Its opener is disabled while busy, and a disabled button won't take focus back.
 			flushSync(() => setBusy(false));
 			if (sheet) closeSheet();

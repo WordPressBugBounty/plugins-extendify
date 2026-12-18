@@ -20,9 +20,10 @@ import {
 } from '@agentx/lib/draft';
 import { isLibraryPhoto, libraryPhoto } from '@agentx/lib/library-photo';
 import { pageInView } from '@agentx/lib/page-in-view';
-import { blockById, looksOf } from '@agentx/lib/pick-block';
+import { blockById, looksOf, wordsIn } from '@agentx/lib/pick-block';
 import { showDraft } from '@agentx/lib/show-draft';
 import { useDraftStore } from '@agentx/state/draft';
+import { reportImage } from '@agentx/state/saved-image';
 import { __ } from '@wordpress/i18n';
 
 const RESTYLES = ['set-style', 'set-css', 'copy-style'];
@@ -88,14 +89,20 @@ const shownOf = async (restyled) => {
 		const held = element
 			? (asked ?? [])
 					.filter((property) => from.looks[property] === now.looks[property])
+					.filter((property) => property !== 'words' || now.looks.words)
 					.map((property) =>
-						property === 'ink'
-							? {
-									...ruleFor(element.querySelector('img') ?? element, 'filter'),
-									property: 'ink',
-									drawn: now.looks.ink ?? 'unknown',
-								}
-							: ruleFor(drawnOf(element), property),
+						property === 'words'
+							? { ...ruleFor(wordsIn(element), 'color'), property: 'words' }
+							: property === 'ink'
+								? {
+										...ruleFor(
+											element.querySelector('img') ?? element,
+											'filter',
+										),
+										property: 'ink',
+										drawn: now.looks.ink ?? 'unknown',
+									}
+								: ruleFor(drawnOf(element), property),
 					)
 			: [];
 		const moved = !margins && followsBox(from, now);
@@ -126,7 +133,7 @@ const shownOf = async (restyled) => {
 
 const PROPERTIES = {
 	font_size: ['font-size'],
-	text_color: ['color'],
+	text_color: ['color', 'words'],
 	background_color: ['background-color'],
 	line_height: ['line-height'],
 	font_weight: ['font-weight'],
@@ -293,6 +300,7 @@ const EDITS = [
 	'duplicate',
 	'add',
 	'replace-image',
+	'remove-image',
 	'set-alt',
 	'set-caption',
 	'rename',
@@ -444,6 +452,7 @@ export const editBlocks = async ({
 	const took = [];
 	// Each swap's new media id, for reading what the page draws once it ran.
 	const pictured = [];
+	const uploads = [];
 	const checks = ops.map(({ block, moves }) =>
 		WAYS[moves] ? { moves, at: placeOf(block) } : null,
 	);
@@ -559,8 +568,13 @@ export const editBlocks = async ({
 						continue;
 					}
 					if (Array.isArray(got)) args.new = { ...args.new, images: got };
-					else if (got.image) args.new = { ...args.new, image: got.image };
-					else args.image = got;
+					else if (got.image) {
+						args.new = { ...args.new, image: got.image };
+						uploads[index] = got.image;
+					} else {
+						args.image = got;
+						uploads[index] = got;
+					}
 				}
 				if (op === 'replace-image') pictured[index] = args.image?.id;
 				try {
@@ -578,7 +592,10 @@ export const editBlocks = async ({
 					}
 					sources[index] = target;
 					// A synced pattern's move, delete or copy needs the page in view to find its reference there.
-					const page = WHOLE.includes(op) && pageInView()?.id;
+					// A sticky header is refused on a page whose template keeps the header on screen.
+					const page =
+						(WHOLE.includes(op) || args.styles?.sticky !== undefined) &&
+						pageInView()?.id;
 					// The single template draws every post's featured image, so the post in view is the one changed.
 					const post = type === 'core/post-featured-image' && pageInView()?.id;
 					const result = await editAgain(() =>
@@ -630,7 +647,14 @@ export const editBlocks = async ({
 	);
 	if (failed) throw failed;
 	if (asks) return { done, confirm: asks };
-	if (refused) return { done, ...refused };
+	const reportSaved = () => {
+		const saved = uploads.find((image, index) => image && took[index]);
+		if (saved) reportImage({ ...saved, uploaded: true });
+	};
+	if (refused) {
+		reportSaved();
+		return { done, ...refused };
+	}
 	if (checks.some((check, index) => check && stayedPut(check, landed[index]))) {
 		if (written) await takeBack(written);
 		return {
@@ -656,6 +680,7 @@ export const editBlocks = async ({
 		),
 	);
 	for (const index of stale) took[index] = false;
+	reportSaved();
 	// A change the page didn't take is refused, so the agent never reports it as made.
 	if (!theirs && !took.some(Boolean)) {
 		const why =

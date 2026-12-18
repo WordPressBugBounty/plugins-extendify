@@ -1,5 +1,7 @@
 import { pageNames } from '@shared/lib/pages';
 import apiFetch from '@wordpress/api-fetch';
+import { serializeRawBlock } from '@wordpress/blocks';
+import { escapeHTML } from '@wordpress/escape-html';
 import { __ } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 
@@ -24,8 +26,9 @@ export const updateNavigation = (id, content) =>
 		data: { content },
 	});
 
-const navLink = (attributes) =>
-	`<!-- wp:navigation-link ${JSON.stringify(attributes)} /-->`;
+// A page title can hold "-->", and plain JSON would end the block comment there.
+const navLink = (attrs) =>
+	serializeRawBlock({ blockName: 'core/navigation-link', attrs });
 
 const pluginPageLink = (page) =>
 	navLink({
@@ -283,8 +286,9 @@ export const updateMobileMenuNav = (mobileMenuCode, { ref, objective }) => {
 const getNavExtrasBlock = (launchDecisions) => {
 	switch (launchDecisions?.navExtras) {
 		case 'button': {
-			const label =
-				launchDecisions?.navButtonLabel || __('Get Started', 'extendify-local');
+			const label = escapeHTML(
+				launchDecisions?.navButtonLabel || __('Get Started', 'extendify-local'),
+			);
 			return `<!-- wp:buttons {"className":"ext-nav-extras-btn"} -->
 <div class="wp-block-buttons ext-nav-extras-btn"><!-- wp:button {"className":"is-style-ext-preset\u002d\u002dbutton\u002d\u002dnatural-1\u002d\u002dbutton-1","style":{"spacing":{"padding":{"left":"20px","right":"20px","top":"8px","bottom":"8px"}},"typography":{"lineHeight":1.6}},"fontSize":"small"} -->
 <div class="wp-block-button is-style-ext-preset--button--natural-1--button-1"><a class="wp-block-button__link has-small-font-size has-custom-font-size wp-element-button" href="#extendify-navbar-cta" style="padding-top:8px;padding-right:20px;padding-bottom:8px;padding-left:20px;line-height:1.6">${label}</a></div>
@@ -335,6 +339,13 @@ export const injectWooCommerceIcons = (headerCode) => {
 
 	return headerCode.replace(navBlock, (nav) => `${nav}\n${icons}`);
 };
+
+// WP bakes Woo's hooked icons into fetched headers.
+export const stripWooCommerceIcons = (headerCode) =>
+	headerCode.replace(
+		/\s*<!--\s*wp:woocommerce\/(?:mini-cart|customer-account)\b[^>]*?\/-->/g,
+		'',
+	);
 
 // Else a fresh extra stacks on top of a stale one.
 const stripInlineNavExtras = (headerCode) =>

@@ -330,7 +330,7 @@ const SiteTools = ({ inChat = false }) => {
 
 	// Saves like the block editor does, where the browser would save the page instead.
 	useKeyAnywhere((event) => {
-		if (event.key.toLowerCase() !== 's') return;
+		if (event.key?.toLowerCase() !== 's') return;
 		if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) {
 			return;
 		}

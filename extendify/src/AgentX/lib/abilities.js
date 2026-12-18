@@ -15,6 +15,23 @@ export const useProductsStore = create(() => ({}));
 const found = new Map();
 export const foundProductName = (id) => found.get(id);
 
+// Weglot picks a switcher by its place in a list read earlier, so the ask names it from that list.
+const switcherLists = new Map();
+export const foundSwitcher = (version, index) =>
+	switcherLists.get(version)?.find((each) => each.index === index);
+
+const listSwitchers = ({ switchers, version }) =>
+	Array.isArray(switchers) && version && switcherLists.set(version, switchers);
+
+const movedSwitcher = ({ version }, { version: was, index, location }) => {
+	const list = switcherLists.get(was);
+	if (!list || !version) return;
+	switcherLists.set(
+		version,
+		list.map((each) => (each.index === index ? { ...each, location } : each)),
+	);
+};
+
 // WPForms' field types on this site, Pro adding more, named in the site's language.
 export const useFieldTypesStore = create(() => ({ types: null }));
 
@@ -48,6 +65,9 @@ const FOLLOWS = {
 	'wpforms/describe-editing-schema': ({ field_types: types }) =>
 		Array.isArray(types) && useFieldTypesStore.setState({ types }),
 	'wpforms/create-form': ({ form_id: id }, { title }) => listForm(id, title),
+	'weglot/get-switchers': listSwitchers,
+	'weglot/remove-switcher': listSwitchers,
+	'weglot/move-switcher': movedSwitcher,
 	'wpforms/update-form-settings': (
 		{ form_id: id, updated = [] },
 		{ settings },
@@ -190,7 +210,10 @@ export const runAbility = async (name, given, { confirm = true } = {}) => {
 			),
 		);
 	}
-	const asked = (await INPUTS[name]?.(given ?? {})) ?? given;
+	const asked = accepted(
+		ability.inputSchema,
+		(await INPUTS[name]?.(given ?? {})) ?? given,
+	);
 	const sent = withoutNulls({
 		...asked,
 		...(takesConfirm(ability.inputSchema) && { confirm }),
@@ -271,6 +294,17 @@ const controlOf = (name, property) => {
 const tidied = (name) => {
 	const words = name.replace(/[_-]+/g, ' ').trim();
 	return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+// A closed schema refuses the whole run over one field it lacks, like a form default older versions needed.
+const accepted = (schema, input) => {
+	if (!input || !isSchema(schema) || schema.additionalProperties !== false) {
+		return input;
+	}
+	const { properties } = flattened(schema);
+	return Object.fromEntries(
+		Object.entries(input).filter(([key]) => key in properties),
+	);
 };
 
 // A field the schema lacks, or a list or object, has no control unless the form gives one; its value still goes with the run.

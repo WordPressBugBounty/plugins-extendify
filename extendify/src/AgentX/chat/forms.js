@@ -1,5 +1,6 @@
 import { CARDS } from '@agentx/chat/cards';
 import { ABILITY_FORMS } from '@agentx/chat/inline';
+import { afterLanguage } from '@agentx/chat/plugin-nudges';
 import {
 	abilityNamed,
 	abilityOf,
@@ -103,6 +104,11 @@ export const formAnswer = async (form, values) => {
 			typeof result === 'object' && result !== null && !Array.isArray(result)
 				? result
 				: { result };
+		// Weglot answers with the language's rule, like { id, language: 'pt', published }.
+		const added = output.language?.language;
+		if (abilityOf(form.tool) === 'weglot/add-language' && added) {
+			await afterLanguage(added).catch(() => {});
+		}
 		return { ...output, input };
 	} catch (error) {
 		// The user may have changed what the agent sent, which the refusal is about.

@@ -5,6 +5,7 @@ import { reqDataBasics } from '@shared/lib/data';
 import { pageNames } from '@shared/lib/pages';
 import apiFetch from '@wordpress/api-fetch';
 import { createBlock, parse, serialize } from '@wordpress/blocks';
+import { escapeAttribute } from '@wordpress/escape-html';
 import { __ } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 import { setStatus } from './helpers';
@@ -211,7 +212,7 @@ export const createWpPages = async (
 export const addIdAttributeToBlock = (blockCode, id) =>
 	blockCode.replace(
 		/(<div\s[^>]*class="[^"]*\bwp-block-group\b[^"]*")/,
-		`$1 id="${id}"`,
+		`$1 id="${escapeAttribute(id)}"`,
 	);
 
 export const createPage = (data) =>

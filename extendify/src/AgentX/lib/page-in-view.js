@@ -3,9 +3,27 @@ import { usePageStore } from '@agentx/state/page';
 
 const described = (frame) => {
 	try {
-		const { extAgentXPage, location } = frame.contentWindow;
+		const {
+			extAgentXPage,
+			extAgentXTranslatedBy,
+			extAgentXOriginalUrl,
+			extAgentXWeglotEditorUrl,
+			location,
+		} = frame.contentWindow;
 		if (!extAgentXPage) return undefined;
-		return { ...extAgentXPage, path: new URL(pageUrl(location.href)).pathname };
+		const page = {
+			...extAgentXPage,
+			path: new URL(pageUrl(location.href)).pathname,
+		};
+		if (!extAgentXTranslatedBy) return page;
+		return {
+			...page,
+			translated: {
+				by: extAgentXTranslatedBy,
+				original: extAgentXOriginalUrl ?? null,
+				editor: extAgentXWeglotEditorUrl ?? null,
+			},
+		};
 	} catch {
 		return undefined;
 	}
@@ -34,3 +52,6 @@ export const watchPage = (frame) => {
 
 // Undefined in wp-admin, which has no site frame.
 export const pageInView = () => usePageStore.getState().page;
+
+// Weglot keeps translations on its own servers, so an edit here would overwrite the original words.
+export const weglotTranslated = (page) => page?.translated?.by === 'weglot';

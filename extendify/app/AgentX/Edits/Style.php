@@ -66,6 +66,8 @@ class Style extends Edit
         'overlay_color' => [null, null],
     ];
     const FILTERED = ['core/site-logo', 'core/image', 'core/cover'];
+    // Its wrapper holds the header on screen, and the theme strips the header's classes there.
+    const STICKY_TEMPLATE = 'no-title-sticky-header';
     // Where a block draws the supports it skips on its wrapper, found by class or by tag.
     const INNER = [
         'core/button' => ['class_name' => 'wp-block-button__link'],
@@ -148,7 +150,7 @@ class Style extends Edit
         if (array_key_exists('sticky', $styles)) {
             return count($styles) > 1
                 ? self::refuse('bad_args', 'Send sticky in a set-style of its own.')
-                : self::sticky($blocks, $path, $styles['sticky'], (string) ($context['source'] ?? ''));
+                : self::sticky($blocks, $path, $styles['sticky'], (string) ($context['source'] ?? ''), $args);
         }
 
         $attrs = $block['attrs'];
@@ -176,6 +178,13 @@ class Style extends Edit
             }
 
             $blocks = Tree::setAt($blocks, $path, $changed);
+        }
+
+        if ($block['blockName'] === 'core/columns' && isset($styles['columns'])) {
+            $blocks = Wrap::spreadInto($blocks, $path, (int) $styles['columns']);
+            if (\is_wp_error($blocks)) {
+                return $blocks;
+            }
         }
 
         if ($readable) {
@@ -266,9 +275,10 @@ class Style extends Edit
         }
 
         if ($setting === 'columns') {
-            return $block['blockName'] === 'core/gallery' || (($block['attrs']['layout']['type'] ?? null) === 'grid')
+            return in_array($block['blockName'], ['core/gallery', 'core/columns'], true)
+                || (($block['attrs']['layout']['type'] ?? null) === 'grid')
                 ? null
-                : self::refuse('unsupported', 'Only a grid or a gallery has a number of columns.');
+                : self::refuse('unsupported', 'Only a grid, a gallery or a row of columns has a number of columns.');
         }
 
         if (in_array($setting, ['icon_color', 'icon_size'], true)) {
@@ -599,7 +609,9 @@ class Style extends Edit
             case 'block_style':
                 return self::buttonStyle($attrs, $value);
             case 'section_edges':
-                return self::sectionEdges($attrs, $value);
+                return in_array($value, ['on', 'off'], true)
+                    ? self::withClass($attrs, SectionEdges::OFF, $value === 'off')
+                    : self::badValue($setting);
             case 'aspect_ratio':
                 if (!$clear && !in_array($value, self::RATIOS, true)) {
                     return self::badValue($setting);
@@ -628,6 +640,9 @@ class Style extends Edit
                 if ($clear) {
                     return $attrs;
                 }
+
+                // A gradient tint is drawn over the color, so the new color would never show.
+                $attrs = self::without($attrs, ['gradient', 'customGradient'], []);
 
                 // Set by hand, the editor stops working one out from the next image.
                 $attrs['isUserOverlayColor'] = true;
@@ -726,6 +741,11 @@ class Style extends Edit
                     return self::galleryColumns($attrs, $value, $setting);
                 }
 
+                // A row of columns is its column blocks, which apply() deals the blocks into.
+                if ($name === 'core/columns') {
+                    return $attrs;
+                }
+
                 $layout = $attrs['layout'] ?? [];
                 if ($value === null || $value === '') {
                     unset($layout['columnCount']);
@@ -733,8 +753,8 @@ class Style extends Edit
                 }
 
                 $count = (int) $value;
-                if ($count < 1 || $count > 6) {
-                    return self::badValue($setting);
+                if ($count < 1 || $count > Wrap::MOST_SPREAD) {
+                    return self::refuse('unsupported', 'A grid holds at most eight items in a row.');
                 }
 
                 $layout = self::fitted($layout, $count);
@@ -753,7 +773,7 @@ class Style extends Edit
     }
 
     // Only this class pins the header's wrapper; sticky CSS inside it scrolls away with it.
-    private static function sticky(array $blocks, array $path, $value, $source)
+    private static function sticky(array $blocks, array $path, $value, $source, array $args)
     {
         if (!is_bool($value) && $value !== null) {
             return self::badValue('sticky');
@@ -764,6 +784,11 @@ class Style extends Edit
             : null;
         if (!$part || $part->area !== WP_TEMPLATE_PART_AREA_HEADER) {
             return self::refuse('unsupported', 'Only the header stays at the top as the page scrolls.');
+        }
+
+        $post = preg_match('/^post:(\d+)$/', (string) ($args['page'] ?? ''), $page) ? (int) $page[1] : 0;
+        if ($post && \get_page_template_slug($post) === self::STICKY_TEMPLATE) {
+            return self::refuse('unsupported', "This page's template sets whether its header stays on screen.");
         }
 
         $top = [$path[0]];
@@ -913,7 +938,7 @@ class Style extends Edit
 
     private static function styleForces(array $attrs, $name, callable $test)
     {
-        foreach (preg_split('/\s+/', (string) ($attrs['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $class) {
+        foreach (self::classesOf($attrs) as $class) {
             if (strpos($class, 'is-style-') !== 0) {
                 continue;
             }
@@ -1054,19 +1079,11 @@ class Style extends Edit
         return self::with($attrs, $path, $value);
     }
 
-    // A class SectionEdges reads, so the rest of the section's style stays.
-    private static function sectionEdges(array $attrs, $value)
+    private static function withClass(array $attrs, $class, $present)
     {
-        if (!in_array($value, ['on', 'off'], true)) {
-            return self::badValue('section_edges');
-        }
-
-        $classes = array_values(array_diff(
-            preg_split('/\s+/', (string) ($attrs['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY),
-            [SectionEdges::OFF]
-        ));
-        if ($value === 'off') {
-            $classes[] = SectionEdges::OFF;
+        $classes = array_values(array_diff(self::classesOf($attrs), [$class]));
+        if ($present) {
+            $classes[] = $class;
         }
 
         if (!$classes) {
@@ -1074,6 +1091,11 @@ class Style extends Edit
         }
 
         return array_merge($attrs, ['className' => implode(' ', $classes)]);
+    }
+
+    private static function classesOf(array $attrs)
+    {
+        return preg_split('/\s+/', (string) ($attrs['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
     }
 
     // Filled is the vibe's own button when one is set, else WordPress's default; a size class stays.
@@ -1085,7 +1107,7 @@ class Style extends Edit
 
         $looks = '/^is-style-(fill|outline|ext-preset--button--.+|ext-(secondary|ghost|soft|link|destructive))$/';
         $classes = array_values(array_filter(
-            preg_split('/\s+/', (string) ($attrs['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY),
+            self::classesOf($attrs),
             function ($class) use ($looks) {
                 return !preg_match($looks, $class);
             }
@@ -1349,8 +1371,8 @@ class Style extends Edit
     // The editor writes a block's own classes, like its style, on its wrapper.
     private static function classNames(\WP_HTML_Tag_Processor $tags, array $before, array $after)
     {
-        $was = preg_split('/\s+/', (string) ($before['attrs']['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
-        $now = preg_split('/\s+/', (string) ($after['attrs']['className'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $was = self::classesOf($before['attrs']);
+        $now = self::classesOf($after['attrs']);
         foreach (array_diff($was, $now) as $class) {
             $tags->remove_class($class);
         }
@@ -1556,7 +1578,9 @@ class Style extends Edit
         }
 
         $count = (int) $value;
-        return $count < 1 || $count > 8 ? self::badValue($setting) : array_merge($attrs, ['columns' => $count]);
+        return $count < 1 || $count > 8
+            ? self::refuse('unsupported', 'A gallery holds at most eight pictures in a row.')
+            : array_merge($attrs, ['columns' => $count]);
     }
 
     // A cover keeps its height in attributes of its own, with no block support behind them.
@@ -1679,7 +1703,11 @@ class Style extends Edit
         $color = function (array $attrs) {
             return [$attrs['overlayColor'] ?? null, $attrs['customOverlayColor'] ?? null];
         };
-        $recolored = $color($before['attrs']) !== $color($after['attrs']);
+        $gradient = function (array $attrs) {
+            return [$attrs['gradient'] ?? null, $attrs['customGradient'] ?? null];
+        };
+        $recolored = $color($before['attrs']) !== $color($after['attrs'])
+            || $gradient($before['attrs']) !== $gradient($after['attrs']);
         $layer = ['tag_name' => 'span', 'class_name' => 'wp-block-cover__background'];
         if (($was === $now && !$recolored) || !$tags->next_tag($layer)) {
             return;
@@ -1713,6 +1741,17 @@ class Style extends Edit
 
         $style = self::parsedStyle((string) $tags->get_attribute('style'));
         unset($style['background-color']);
+        list($was) = $gradient($before['attrs']);
+        if (array_filter($gradient($before['attrs'])) && !array_filter($gradient($after['attrs']))) {
+            $tags->remove_class('wp-block-cover__gradient-background');
+            $tags->remove_class('has-background-gradient');
+            if ($was) {
+                $tags->remove_class(\_wp_to_kebab_case("has-{$was}-gradient-background"));
+            }
+
+            unset($style['background']);
+        }
+
         if (!$slug && $custom) {
             $style['background-color'] = $custom;
         }

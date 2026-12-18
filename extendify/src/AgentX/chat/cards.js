@@ -1,6 +1,8 @@
+import { lookUpPlugins } from '@agentx/lib/plugins';
 import { CAPS, profileOf, TONES } from '@agentx/lib/profile';
 import { saveSetting } from '@agentx/lib/settings';
 import { requestTurn } from '@agentx/state/plan';
+import { usePluginNamesStore } from '@agentx/state/plugin-names';
 import { __, sprintf } from '@wordpress/i18n';
 
 const questionOf = (setting) =>
@@ -125,30 +127,46 @@ export const CARDS = {
 			},
 		};
 	},
-	'choose-plugin': (part) => ({
-		...CARDS['ask-question']({
-			input: {
-				question: part.input.question,
-				options: part.input.plugins.map(({ slug, name, description }) => ({
-					title: name,
-					description,
-					value: slug,
-				})),
-			},
-		}),
-		...(part.input.plugins.length === 1 && {
-			single: singlePlugin(part.input.plugins[0]),
-		}),
-		answer: async (picked) =>
-			typeof picked === 'string'
-				? { answer: picked }
-				: {
-						picked: { slug: picked.value, name: picked.title },
-						done: sprintf(
-							// translators: %s is the name of a WordPress plugin. A finished step in the AI Agent's chat, after the user picked that plugin to install.
-							__('Picked %s', 'extendify-local'),
-							picked.title,
-						),
-					},
-	}),
+	'choose-plugin': (
+		part,
+		{ found = usePluginNamesStore.getState().found } = {},
+	) => {
+		const slugs = part.input.plugins.map(({ slug }) => slug);
+		lookUpPlugins(slugs);
+		// Held until wordpress.org answers, since the model's name could be another plugin's.
+		if (slugs.some((slug) => !found[slug])) return null;
+		const plugins = slugs
+			.filter((slug) => !found[slug].missing)
+			.map((slug) => ({ slug, ...found[slug] }));
+		return {
+			...CARDS['ask-question']({
+				input: {
+					question: plugins.length
+						? part.input.question
+						: // translators: Shown on the AI Agent's card when none of the plugins it suggested could be found on WordPress.org, so none is offered to install.
+							__(
+								"I couldn't find those plugins on WordPress.org.",
+								'extendify-local',
+							),
+					options: plugins.map(({ slug, name, description }) => ({
+						title: name,
+						description,
+						value: slug,
+					})),
+				},
+			}),
+			...(plugins.length === 1 && { single: singlePlugin(plugins[0]) }),
+			answer: async (picked) =>
+				typeof picked === 'string'
+					? { answer: picked }
+					: {
+							picked: { slug: picked.value, name: picked.title },
+							done: sprintf(
+								// translators: %s is the name of a WordPress plugin. A finished step in the AI Agent's chat, after the user picked that plugin to install.
+								__('Picked %s', 'extendify-local'),
+								picked.title,
+							),
+						},
+		};
+	},
 };

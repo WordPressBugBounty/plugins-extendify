@@ -1,5 +1,6 @@
 import { foundPhotos } from '@agentx/lib/find-photo';
 import { libraryPhoto } from '@agentx/lib/library-photo';
+import { reportImage } from '@agentx/state/saved-image';
 import apiFetch from '@wordpress/api-fetch';
 
 const escaped = (text) =>
@@ -23,7 +24,7 @@ export const makePost = async ({ title, content, photo }, step = () => {}) => {
 	step('photo');
 	const media = photo ? await featuredPhoto(photo) : null;
 	step('post');
-	return apiFetch({
+	const post = await apiFetch({
 		path: '/wp/v2/posts',
 		method: 'POST',
 		data: {
@@ -33,4 +34,6 @@ export const makePost = async ({ title, content, photo }, step = () => {}) => {
 			...(media && { featured_media: media.id }),
 		},
 	});
+	if (media) reportImage({ ...media, uploaded: true });
+	return post;
 };

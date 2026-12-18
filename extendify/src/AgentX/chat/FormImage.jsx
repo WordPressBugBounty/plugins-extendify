@@ -8,6 +8,7 @@ import { PRESS } from '@agentx/chat/styles';
 import { attachPick } from '@agentx/lib/attach-pick';
 import { useGeneration } from '@agentx/lib/generation';
 import { uploadImage } from '@agentx/lib/site-images';
+import { reportImage } from '@agentx/state/saved-image';
 import { useShellStore } from '@agentx/state/shell';
 import { Tooltip } from '@agentx/Tooltip';
 import { createPortal, useEffect, useState } from '@wordpress/element';
@@ -50,7 +51,9 @@ export const FormImage = ({ value, onChange, chat, anchor, demo }) => {
 		setBusy(true);
 		setProblem('');
 		try {
-			onChange(chosen(await attach()));
+			const image = await attach();
+			onChange(chosen(image));
+			reportImage(image);
 			setPicked(null);
 			setSheet(null);
 		} catch (error) {

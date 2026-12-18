@@ -11,9 +11,10 @@ export const SLOTS = {
 	FRONTEND_BOTTOM: 'frontend-bottom',
 	FRONTEND_TOPBAR: 'frontend-topbar',
 	FRONTEND_MODAL: 'frontend-modal',
+	TASK_CENTER: 'task-center',
 };
 
-// agent-chat is null because the Agent renders it as a chat suggestion.
+// The Agent draws these itself: a chat suggestion, a row under its bell.
 const TEMPLATES = {
 	[SLOTS.ADMIN_DASHBOARD]: 'card',
 	[SLOTS.ADMIN_OTHERS]: 'card',
@@ -24,6 +25,7 @@ const TEMPLATES = {
 	[SLOTS.FRONTEND_BOTTOM]: 'bar',
 	[SLOTS.FRONTEND_TOPBAR]: 'pill',
 	[SLOTS.FRONTEND_MODAL]: 'pricing',
+	[SLOTS.TASK_CENTER]: null,
 };
 
 export const templateFor = (slot) =>
@@ -37,12 +39,16 @@ const hasOfferWhenBlocking = (notification) =>
 const hasPillAction = (notification, href) =>
 	Boolean(notification['cta-label'] && (href || ctaActionFor(notification)));
 
+const hasTaskAction = (notification) =>
+	Boolean(notification.link && notification['cta-label']);
+
 // Deciding this inside Pill would count a view for a pill that never rendered.
 const REQUIREMENTS = {
 	[SLOTS.FRONTEND_TOPBAR]: hasPillAction,
 	[SLOTS.ADMIN_TOPBAR]: hasPillAction,
 	[SLOTS.ADMIN_MODAL]: hasOfferWhenBlocking,
 	[SLOTS.FRONTEND_MODAL]: hasOfferWhenBlocking,
+	[SLOTS.TASK_CENTER]: hasTaskAction,
 };
 
 export const fillsSlot = (slot, notification, href) =>
@@ -51,4 +57,9 @@ export const fillsSlot = (slot, notification, href) =>
 // The pill stays as the persistent reminder after the bar or card is dismissed.
 const DISMISSAL_EXEMPT = [SLOTS.FRONTEND_TOPBAR, SLOTS.ADMIN_TOPBAR];
 
-export const ignoresDismissal = (slot) => DISMISSAL_EXEMPT.includes(slot);
+const MODALS = [SLOTS.ADMIN_MODAL, SLOTS.FRONTEND_MODAL];
+
+// An undismissable modal is the paywall; a dismissal elsewhere must not lift it.
+export const ignoresDismissal = (slot, notification) =>
+	DISMISSAL_EXEMPT.includes(slot) ||
+	(MODALS.includes(slot) && !notification?.dismissible);

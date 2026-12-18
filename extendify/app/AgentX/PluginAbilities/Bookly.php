@@ -78,8 +78,9 @@ class Bookly extends Plugin
             return self::missing('service');
         }
 
+        // Model text goes out as plain text, or Bookly's booking form could run its markup.
         if (isset($input['title'])) {
-            $service->setTitle($input['title']);
+            $service->setTitle(\sanitize_text_field($input['title']));
         }
 
         if (isset($input['minutes'])) {
@@ -91,7 +92,7 @@ class Bookly extends Plugin
         }
 
         if (isset($input['info'])) {
-            $service->setInfo($input['info']);
+            $service->setInfo(\sanitize_textarea_field($input['info']));
         }
 
         $service->save();

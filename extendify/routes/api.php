@@ -63,6 +63,7 @@ use Extendify\Shared\Controllers\ImageGenerationController;
 use Extendify\Shared\Services\PluginsActivation\SimplyBook as SimplyBookActivation;
 use Extendify\Shared\Services\PluginsActivation\TranslatePress as TranslatePressActivation;
 use Extendify\Shared\Services\PluginsActivation\Imagify as ImagifyActivation;
+use Extendify\Shared\Services\PluginsActivation\LovedByAI as LovedByAIActivation;
 use Extendify\Shared\Services\PluginsActivation\Metricool as MetricoolActivation;
 use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
 
@@ -98,6 +99,7 @@ use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
             [AutoLaunchWPController::class, 'getPostTypeArchiveLink']
         );
         ApiRouter::post('/auto-launch/store-defaults', [AutoLaunchWPController::class, 'setStoreDefaults']);
+        ApiRouter::post('/auto-launch/weglot-project', [AutoLaunchWPController::class, 'connectWeglot']);
         ApiRouter::get('/auto-launch/prefetch-assist-data', [AutoLaunchWPController::class, 'prefetchAssistData']);
         ApiRouter::post('/auto-launch/create-navigation', [AutoLaunchWPController::class, 'createNavigationWithMeta']);
         ApiRouter::get('/auto-launch/get-navigation', [AutoLaunchWPController::class, 'getNavigation']);
@@ -206,11 +208,14 @@ use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
         ApiRouter::get('/agentx/read-page', [AgentXPageStatusController::class, 'readPage']);
         ApiRouter::post('/agentx/map-preview', [AgentXMapsController::class, 'preview']);
         ApiRouter::post('/agentx/media/import', [AgentXMediaController::class, 'import']);
+        ApiRouter::get('/agentx/media/optimized', [AgentXMediaController::class, 'optimized']);
         ApiRouter::post('/agentx/trash/restore', [AgentXPageStatusController::class, 'restore']);
         ApiRouter::get('/agentx/plugins', [AgentXPluginsController::class, 'index']);
         ApiRouter::get('/agentx/screens', [AgentXPluginsController::class, 'screens']);
         ApiRouter::post('/agentx/install-plugin', [AgentXPluginsController::class, 'install']);
+        ApiRouter::get('/agentx/translated-home', [AgentXPluginsController::class, 'translatedHome']);
         ApiRouter::post('/agentx/update-plugin', [AgentXPluginsController::class, 'update']);
+        ApiRouter::post('/agentx/imagify-quota', [AgentXPluginsController::class, 'imagifyQuota']);
         ApiRouter::get('/agentx/course', [AgentXCourseController::class, 'show']);
         ApiRouter::post('/agentx/course', [AgentXCourseController::class, 'update']);
 
@@ -260,6 +265,10 @@ use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
         ApiRouter::post(
             WeglotActivation::createAccountRoute(),
             [WeglotActivation::class, 'createAccount']
+        );
+        ApiRouter::post(
+            LovedByAIActivation::createAccountRoute(),
+            [LovedByAIActivation::class, 'createAccount']
         );
     }
 );

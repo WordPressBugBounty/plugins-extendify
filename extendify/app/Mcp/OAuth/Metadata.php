@@ -25,6 +25,15 @@ class Metadata
     const AUTHORIZE_PAGE = 'extendify-mcp-authorize';
 
     const RESOURCE_DOCUMENT = 'oauth-protected-resource';
+
+    const DOCUMENTS = [self::RESOURCE_DOCUMENT, 'openid-configuration', 'oauth-authorization-server'];
+
+    const DOCUMENT_PATH = 'oauth/.well-known/';
+
+    /**
+     * Routes a client calls before it holds a token, besides the documents
+     */
+    const PUBLIC_ROUTES = ['mcp', 'oauth/register', 'oauth/token', 'oauth/jwks'];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 
     /**
@@ -42,8 +51,7 @@ class Metadata
     {
         \register_rest_route(
             Config::$slug . '/' . Config::$apiVersion,
-            '/oauth/\.well-known/'
-                . '(?P<document>oauth-protected-resource|openid-configuration|oauth-authorization-server)',
+            '/' . preg_quote(self::DOCUMENT_PATH) . '(?P<document>' . implode('|', self::DOCUMENTS) . ')',
             [
                 'methods' => 'GET',
                 'callback' => [self::class, 'serve'],
@@ -64,6 +72,30 @@ class Metadata
                 'show_in_index' => false,
             ]
         );
+    }
+
+    /**
+     * Whether a client that has not signed in yet needs this REST route.
+     *
+     * Exact matches only, so mcp/connections and the other logged-in routes stay closed.
+     *
+     * @param string $route - The route being dispatched, without slashes at either end.
+     * @return boolean
+     */
+    public static function isPublicRoute($route)
+    {
+        $prefix = Config::$slug . '/' . Config::$apiVersion . '/';
+        if (strpos($route, $prefix) !== 0) {
+            return false;
+        }
+
+        $path = substr($route, strlen($prefix));
+        if (in_array($path, self::PUBLIC_ROUTES, true)) {
+            return true;
+        }
+
+        return strpos($path, self::DOCUMENT_PATH) === 0
+            && in_array(substr($path, strlen(self::DOCUMENT_PATH)), self::DOCUMENTS, true);
     }
 
     /**
@@ -96,7 +128,7 @@ class Metadata
     public static function challenge($presented)
     {
         $params = $presented ? ['error="invalid_token"'] : [];
-        $params[] = 'resource_metadata="' . self::url('oauth/.well-known/' . self::RESOURCE_DOCUMENT) . '"';
+        $params[] = 'resource_metadata="' . self::url(self::DOCUMENT_PATH . self::RESOURCE_DOCUMENT) . '"';
         $params[] = 'scope="' . (Allowed::writable() ? 'read write' : 'read') . '"';
 
         return 'Bearer ' . implode(', ', $params);

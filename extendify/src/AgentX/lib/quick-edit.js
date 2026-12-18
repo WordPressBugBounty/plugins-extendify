@@ -566,7 +566,8 @@ const DROPDOWN = '.wp-block-navigation__submenu-container';
 export const submenuAt = (element) =>
 	element?.closest?.('.wp-block-navigation-item.has-child') ?? null;
 
-const CONTROL = 'summary, button, [role="button"], [role="tab"]';
+const CONTROL =
+	'summary, button, [role="button"], [role="tab"], [role="combobox"]';
 
 // A control whose click works as on the live site, like a toggle or a slider's arrow.
 export const actionAt = (element) => {
@@ -767,14 +768,30 @@ export const fieldAbove = ({ at } = {}) => {
 
 export const bubbleRows = (
 	part,
-	{ translatedBy = null, minimized = false } = {},
+	{
+		translatedBy = null,
+		editorUrl = null,
+		originalUrl = null,
+		minimized = false,
+	} = {},
 ) => {
 	if (!part) return [];
 	// Layout has nothing to edit, so it shows only to be sent to a minimized agent.
 	const layout = LAYOUT.includes(part.type) && !part.editable;
 	if (layout && !minimized) return [];
 	const rows = [];
-	if (TRANSLATORS[translatedBy] && TRANSLATABLE.has(part.type)) {
+	// Weglot keeps translations on its own servers, so only the original page's words can be edited.
+	if (translatedBy === 'weglot' && TRANSLATABLE.has(part.type)) {
+		rows.push({
+			id: 'translated',
+			// translators: Shown, not clickable, in the small menu over words on a translated page of the user's website; Quick Edit can't change a translation.
+			label: __("Translations can't be edited here", 'extendify-local'),
+			icon: 'edit',
+			...(editorUrl
+				? { editor: editorUrl }
+				: originalUrl && { original: originalUrl }),
+		});
+	} else if (TRANSLATORS[translatedBy] && TRANSLATABLE.has(part.type)) {
 		rows.push({
 			id: 'translated',
 			label: sprintf(

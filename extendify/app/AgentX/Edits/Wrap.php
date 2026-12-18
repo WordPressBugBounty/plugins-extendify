@@ -18,6 +18,8 @@ class Wrap extends Edit
     // "Put the Paragraph in columns", not the Columns it made.
     const NAMES_MADE = false;
     const MOST_COLUMNS = 4;
+    // A gallery's own limit; WordPress only warns past six columns.
+    const MOST_SPREAD = 8;
     // Parents that hold only one kind of block, which columns can't stand in.
     const CLOSED = [
         'core/list',
@@ -164,6 +166,64 @@ class Wrap extends Edit
         return null;
     }
 
+    /**
+     * Deals a row of columns' blocks, in reading order, into a number of columns, the first ones taking any extra.
+     *
+     * @param array $blocks The page's blocks.
+     * @param array $path The core/columns block.
+     * @param int   $count How many columns it ends with.
+     * @return array|\WP_Error
+     */
+    public static function spreadInto(array $blocks, array $path, $count)
+    {
+        if ($count < 1 || $count > self::MOST_SPREAD) {
+            return self::refuse('unsupported', 'A row holds at most eight columns.');
+        }
+
+        $columns = Tree::blockAt($blocks, $path);
+        list($cells, $lists, $items) = self::itemsIn($columns);
+        if (count($cells) === $count || !$cells) {
+            return $blocks;
+        }
+
+        $units = self::unitsOf($cells, $lists, $items);
+        if (count($units) < $count) {
+            $many = count($units);
+            $reason = "It holds only {$many} things to show, too few to fill {$count} columns.";
+            return self::refuse('unsupported', $reason);
+        }
+
+        $made = [];
+        $from = 0;
+        foreach (range(0, $count - 1) as $index) {
+            $size = intdiv(count($units), $count) + ($index < count($units) % $count ? 1 : 0);
+            $inner = array_merge(...array_slice($units, $from, $size));
+            $from += $size;
+            $cell = self::widthless($index < count($cells) ? $cells[$index] : self::copyOf($cells[0]));
+            $list = $lists[$index] ?? ($lists ? self::copyOf($lists[0]) : null);
+            $made[] = self::holding($cell, $list === null ? $inner : [self::holding($list, $inner)]);
+        }
+
+        return Tree::setAt($blocks, $path, self::holding($columns, $made));
+    }
+
+    // Blocks all of one kind are dealt one by one; a column of different blocks, like a card, moves whole.
+    private static function unitsOf(array $cells, array $lists, array $items)
+    {
+        $kinds = array_unique(array_map(function ($item) {
+            return $item['block']['blockName'];
+        }, $items));
+        if ($lists || count($kinds) <= 1) {
+            return array_map(function ($item) {
+                return [$item['block']];
+            }, $items);
+        }
+
+        return array_values(array_filter(array_map(function ($cell) {
+            return array_values(Tree::named($cell['innerBlocks'] ?? []));
+        }, $cells)));
+    }
+
     // A list or FAQ in every column is dealt by its items, never as one block.
     private static function itemsIn(array $columns)
     {
@@ -233,8 +293,26 @@ class Wrap extends Edit
     {
         unset($cell['attrs']['width']);
         return self::withOpening($cell, function ($opening) {
-            $opening = preg_replace('/flex-basis:[^;"]*;?/', '', $opening);
-            return preg_replace('/\sstyle=""/', '', $opening);
+            $tags = new \WP_HTML_Tag_Processor($opening);
+            if (!$tags->next_tag()) {
+                return $opening;
+            }
+
+            $style = $tags->get_attribute('style');
+            if (!is_string($style)) {
+                return $opening;
+            }
+
+            $kept = array_filter(array_map('trim', explode(';', $style)), function ($rule) {
+                return $rule !== '' && stripos($rule, 'flex-basis') !== 0;
+            });
+            if ($kept) {
+                $tags->set_attribute('style', implode(';', $kept));
+            } else {
+                $tags->remove_attribute('style');
+            }
+
+            return $tags->get_updated_html();
         });
     }
 

@@ -36,6 +36,7 @@ import { swatchesOf } from '@agentx/quick-edit/inline-color';
 import { useBesidePart } from '@agentx/quick-edit/place';
 import { updatePost } from '@agentx/quick-edit/posts';
 import { quietPage } from '@agentx/quick-edit/quiet-page';
+import { reportImage } from '@agentx/state/saved-image';
 import { useShellStore } from '@agentx/state/shell';
 import { useStampedPreview } from '@shared/hooks/useStampedPreview';
 import { useImageGenerationStore } from '@shared/state/generate-images';
@@ -74,6 +75,8 @@ const SOURCES = [
 const TAB = `${TEXT_BUTTON} bg-transparent px-2.5 text-agentx-quick-edit-tab-ink hover:bg-agentx-quick-edit-tab-hover aria-selected:bg-agentx-quick-edit-tab-selected`;
 const ACCENT = `${TEXT_BUTTON} bg-agentx-quick-edit-image-button text-agentx-quick-edit-image-button-ink`;
 const NOTE = 'm-0 py-2 text-agentx-quick-edit text-agentx-quick-edit-label';
+const DROP_TILE =
+	'agentx-focus size-full cursor-pointer rounded-agentx-quick-edit-control border-0 bg-transparent p-1 text-agentx-quick-edit text-agentx-quick-edit-label disabled:opacity-[var(--agentx-disabled-opacity,60%)]';
 // Restored on Cancel, since the page shows each pick at once.
 const SHOWN = ['src', 'srcset', 'style'];
 
@@ -271,7 +274,7 @@ const useSettled = (value, ms = 300) => {
 	return settled;
 };
 
-const Grid = ({ images, picked, onPick }) => (
+const Grid = ({ images, picked, onPick, children }) => (
 	<div className="grid grid-cols-4 gap-1.5">
 		{images.map((image) => (
 			<button
@@ -293,6 +296,7 @@ const Grid = ({ images, picked, onPick }) => (
 				/>
 			</button>
 		))}
+		{children}
 	</div>
 );
 
@@ -367,11 +371,12 @@ const Library = ({ picked, onPick }) => {
 	);
 };
 
-const Upload = ({ onPick }) => {
+const Upload = ({ uploads, picked, onPick, onUploaded }) => {
 	const input = useRef(null);
 	const [over, setOver] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const compact = uploads.length > 0;
 
 	const take = async (file) => {
 		if (!file?.type.startsWith('image/') || busy) return;
@@ -379,14 +384,23 @@ const Upload = ({ onPick }) => {
 		setFailed(false);
 		try {
 			// A file's name is no description, so its alt text starts empty.
-			onPick({ ...(await uploadImage(file)), name: '' });
+			onUploaded({ ...(await uploadImage(file)), name: '' });
 		} catch {
 			setFailed(true);
 		}
 		setBusy(false);
 	};
 
-	return (
+	const problem = failed && (
+		<p className={NOTE}>
+			{
+				// translators: Shown in Quick Edit's image panel when the chosen image didn't upload.
+				__("Couldn't upload it. Please try again.", 'extendify-local')
+			}
+		</p>
+	);
+
+	const zone = (
 		<section
 			// translators: Screen reader name for the upload tab of Quick Edit's image panel, where the user drops or chooses an image from their computer.
 			aria-label={__('Upload an image', 'extendify-local')}
@@ -403,7 +417,7 @@ const Upload = ({ onPick }) => {
 				setOver(false);
 				take(event.dataTransfer.files?.[0]);
 			}}
-			className={`flex h-full flex-col items-center justify-center gap-2 rounded-agentx-quick-edit-control border-2 border-dashed ${over ? 'border-agentx-quick-edit-drop-active' : 'border-agentx-quick-edit-drop-border'}`}
+			className={`flex flex-col items-center justify-center gap-2 rounded-agentx-quick-edit-control border-2 border-dashed ${compact ? 'aspect-square' : 'h-full'} ${over ? 'border-agentx-quick-edit-drop-active' : 'border-agentx-quick-edit-drop-border'}`}
 		>
 			<input
 				ref={input}
@@ -416,7 +430,7 @@ const Upload = ({ onPick }) => {
 				type="button"
 				disabled={busy}
 				onClick={() => input.current?.click()}
-				className={ACCENT}
+				className={compact ? DROP_TILE : ACCENT}
 			>
 				{busy
 					? // translators: Shown on Quick Edit's upload button while the chosen image uploads.
@@ -424,21 +438,28 @@ const Upload = ({ onPick }) => {
 					: // translators: Button in Quick Edit's image panel that opens the user's files to pick an image.
 						__('Choose an image', 'extendify-local')}
 			</button>
-			<p className={`${NOTE} py-0`}>
-				{
-					// translators: Shown under the upload button in Quick Edit's image panel.
-					__('or drop one here', 'extendify-local')
-				}
-			</p>
-			{failed && (
-				<p className={NOTE}>
-					{
-						// translators: Shown in Quick Edit's image panel when the chosen image didn't upload.
-						__("Couldn't upload it. Please try again.", 'extendify-local')
-					}
-				</p>
+			{!compact && (
+				<>
+					<p className={`${NOTE} py-0`}>
+						{
+							// translators: Shown under the upload button in Quick Edit's image panel.
+							__('or drop one here', 'extendify-local')
+						}
+					</p>
+					{problem}
+				</>
 			)}
 		</section>
+	);
+
+	if (!compact) return zone;
+	return (
+		<>
+			{problem}
+			<Grid images={uploads} picked={picked} onPick={onPick}>
+				{zone}
+			</Grid>
+		</>
 	);
 };
 
@@ -617,8 +638,13 @@ export const ImageBar = ({
 		setAlt(image.name ?? '');
 		show(picture, image.url, target.paint);
 	};
-	// Here, not in its tab, so switching tabs never throws away a paid image.
+	// Here, not in their tabs, so switching tabs keeps uploads and paid images.
+	const [uploads, setUploads] = useState([]);
 	const generation = useGeneration({ samples: [], onMade: pick });
+	const uploaded = (image) => {
+		setUploads((was) => [...was, image]);
+		pick(image);
+	};
 	const preview = useStampedPreview(
 		picked?.generated ? picked.url : null,
 		generation.disclose,
@@ -811,6 +837,7 @@ export const ImageBar = ({
 				);
 			}
 			if (result?.refused) throw new Error(result.refused);
+			if (picked) reportImage(image);
 			if (picked?.stock || picked?.generated) {
 				countPick({
 					source: picked.stock ? 'stock' : 'generated',
@@ -853,7 +880,14 @@ export const ImageBar = ({
 
 	const panel = {
 		library: <Library picked={picked} onPick={pick} />,
-		upload: <Upload onPick={pick} />,
+		upload: (
+			<Upload
+				uploads={uploads}
+				picked={picked}
+				onPick={pick}
+				onUploaded={uploaded}
+			/>
+		),
 		generate: (
 			<Generate
 				generation={generation}

@@ -46,6 +46,13 @@ const state = (set, get) => ({
 			cards: merge(current.cards, slug, { dismissedAt: now() }),
 		}));
 	},
+	restoreBanner: (slug) => {
+		if (!get().isDismissedBanner(slug)) return;
+		set((current) => {
+			const { dismissedAt: _, ...card } = current.cards[slug];
+			return { cards: { ...current.cards, [slug]: card } };
+		});
+	},
 	recordNotificationView: (slug) => {
 		set((current) => {
 			const card = current.cards[slug];

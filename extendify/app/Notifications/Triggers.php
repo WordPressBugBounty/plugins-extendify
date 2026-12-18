@@ -5,12 +5,15 @@ namespace Extendify\Notifications;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\Config;
+use Extendify\Mcp\Availability as Mcp;
+use Extendify\Mcp\Connections;
+use Extendify\Mcp\Profile;
 use Extendify\PartnerData;
 use Extendify\SiteVisibility;
 use Extendify\SiteSettings;
 
 /**
- * The site conditions a notification can ask to be gated on, each mapped to the
+ * The site or user conditions a notification can ask to be gated on, each mapped to the
  * predicate that answers it. A notification without a trigger is unconditional.
  */
 class Triggers
@@ -21,6 +24,7 @@ class Triggers
         'unpublished' => 'siteUnpublished',
         'trial-block' => 'onExpiredTrialDomain',
         'search-engine-block' => 'searchEnginesBlocked',
+        'mcp-not-connected' => 'mcpNotConnected',
     ];
 
     // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
@@ -58,6 +62,13 @@ class Triggers
         return PartnerData::setting('useSearchEngineBlock')
             && SiteVisibility::searchEnginesBlocked()
             && (PartnerData::setting('showAIAgents') || Config::preview('ai-agent'));
+    }
+
+    private static function mcpNotConnected()
+    {
+        return Profile::mayList()
+            && !Mcp::turnedOff()
+            && !Connections::everConnected(\get_current_user_id());
     }
 
     // Substring match, mirroring the domain-suggestion matcher in src/Assist/lib/domains.js.

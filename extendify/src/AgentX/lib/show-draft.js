@@ -106,8 +106,6 @@ export const showDraft = async (
 		if (saving) {
 			savedFrom.set(result?.version, before.version);
 			savedAt = Date.now();
-			// The site's own look changed, which is the one thing the design lists read.
-			useDraftStore.setState((state) => ({ saves: state.saves + 1 }));
 		} else await showNewest(before, result, { quiet });
 		return result;
 	} catch (error) {

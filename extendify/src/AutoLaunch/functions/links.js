@@ -2,10 +2,25 @@ import { sectionSlug, updatePage } from '@auto-launch/functions/pages';
 import { AI_HOST } from '@constants';
 import { reqDataBasics } from '@shared/lib/data';
 import { getBlockContent, parse } from '@wordpress/blocks';
+import { escapeAttribute } from '@wordpress/escape-html';
 
 const { homeUrl } = window.extSharedData;
 const buttonRegex = /href="(#extendify-[\w-]+)"/gi;
 const pagesWithButtons = (p) => p?.content?.raw?.match(buttonRegex);
+
+// The link comes from a URL param or the model, and a javascript: one would run for every visitor.
+export const ctaLink = (link) => {
+	if (typeof link !== 'string' || !link) return '#';
+	if (link.startsWith('#')) return escapeAttribute(link);
+	try {
+		const url = new URL(link);
+		return ['http:', 'https:'].includes(url.protocol)
+			? escapeAttribute(url.href)
+			: '#';
+	} catch {
+		return '#';
+	}
+};
 
 export const updateButtonLinks = async (
 	wpPages,
@@ -156,15 +171,13 @@ export const updateSinglePageLinksToSections = async (
 	 * This function updates the home page content and returns the updated pages array.
 	 */
 	if (objective === 'landing-page') {
-		const ctaHref =
-			landingPageCTALink && typeof landingPageCTALink === 'string'
-				? landingPageCTALink
-				: '#';
+		// A function, so a `$&` in the link isn't read as a replacement pattern.
+		const ctaHref = () => `href="${ctaLink(landingPageCTALink)}"`;
 		wpPages[0] = updatePage({
 			id: wpPages[0].id,
 			content: homePageContent.replaceAll(
 				/href="(#extendify-[\w|-]+)"/gi,
-				`href="${ctaHref}"`,
+				ctaHref,
 			),
 		});
 
@@ -172,9 +185,9 @@ export const updateSinglePageLinksToSections = async (
 			wpPages,
 			headerCode: headerCode.replaceAll(
 				/href="(#extendify-[\w|-]+)"/gi,
-				`href="${ctaHref}"`,
+				ctaHref,
 			),
-			extrasPartContent: rewriteHref(extrasPartContent, `href="${ctaHref}"`),
+			extrasPartContent: rewriteHref(extrasPartContent, ctaHref),
 		};
 	}
 

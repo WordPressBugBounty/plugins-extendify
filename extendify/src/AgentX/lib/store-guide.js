@@ -63,11 +63,11 @@ export const loadDetails = async () => {
 	const settings = general ?? [];
 	return {
 		// WooCommerce has no store name of its own; it shows the site title.
-		name: site?.title ?? '',
+		name: decodeEntities(site?.title ?? ''),
 		...Object.fromEntries(
 			Object.entries(SETTINGS).map(([field, id]) => [
 				field,
-				settingIn(settings, id)?.value ?? '',
+				decodeEntities(settingIn(settings, id)?.value ?? ''),
 			]),
 		),
 		countries: settingIn(settings, SETTINGS.country)?.options ?? {},

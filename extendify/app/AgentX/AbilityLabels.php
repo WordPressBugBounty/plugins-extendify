@@ -170,6 +170,18 @@ class AbilityLabels
             ),
             // translators: Yoast SEO AI Agent ability — updates a user's author details (pronouns, social profiles).
             'Update Author Schema' => __('Update Author Schema', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets a user's author details (pronouns, social profiles).
+            'Get Author Schema' => __('Get Author Schema', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets the SEO title and description of an author's page.
+            'Get Author SEO Data' => __('Get Author SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — checks which Yoast SEO features, like the XML sitemap, are on.
+            'Get Feature Statuses' => __('Get Feature Statuses', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — updates the SEO title and description of an author's page.
+            'Update Author SEO Data' => __('Update Author SEO Data', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — gets whether the site represents an organization or a person.
+            'Get Site Representation' => __('Get Site Representation', 'extendify-local'),
+            // translators: Yoast SEO AI Agent ability — checks whether Yoast SEO finished indexing the site.
+            'Get SEO Data Optimization Status' => __('Get SEO Data Optimization Status', 'extendify-local'),
             // translators: Masteriyo AI Agent ability — lists the online courses on the user's website.
             'List Courses' => __('List Courses', 'extendify-local'),
             // translators: Masteriyo AI Agent ability — gets one online course's details, like its name and price.
