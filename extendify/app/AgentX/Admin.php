@@ -641,6 +641,10 @@ class Admin
     private function printShell()
     {
         $this->registerAssets();
+        $domainBell = [
+            'primary' => (bool) PartnerData::setting('showPrimaryDomainRecommendationAgentTask'),
+            'secondary' => (bool) PartnerData::setting('showSecondaryDomainRecommendationAgentTask'),
+        ];
         \wp_add_inline_script(
             self::HANDLE,
             'window.extAgentXData = ' . \wp_json_encode(array_merge([
@@ -663,8 +667,14 @@ class Admin
                 // phpcs:ignore WordPress.Security.NonceVerification.Recommended
                 'guide' => Guide::current() + ['welcome' => isset($_GET['extendify-launch-success'])],
                 'storeGuide' => StoreGuide::current(),
+                'bookingsGuide' => BookingsGuide::current(),
                 'domainSearchUrl' => PartnerData::setting('domainSearchURL'),
                 'domainTask' => (bool) PartnerData::setting('showDomainTask'),
+                'domainBell' => $domainBell,
+                // The log never shrinks, so pages that can't add to it skip it.
+                'domainActivities' => (array_filter($domainBell) || constant('EXTENDIFY_DEVMODE'))
+                    ? \get_option('extendify_domains_recommendations_activities', null)
+                    : null,
                 'stagingSites' => array_map('esc_attr', (array) PartnerData::setting('stagingSites')),
                 'conversation' => Conversation::served(),
                 'welcomeBack' => Conversation::quiet(),

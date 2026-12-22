@@ -329,6 +329,11 @@ export const readRules = (doc, { block, properties = [] }) => {
 	};
 };
 
+// A value that loads something sends a request from the admin's browser to wherever it names.
+// A backslash can escape any of these names past the check.
+const LOADS =
+	/url\s*\(|image-set\s*\(|src\s*\(|expression\s*\(|javascript:|@import|\\/i;
+
 // "font-size: 22px; padding: 12px" as the property and value of each.
 const declarationsOf = (css = '') =>
 	Object.fromEntries(
@@ -354,6 +359,9 @@ export const tryStyle = (
 	const element = elementFor(doc, block);
 	if (!element) return { refused: true, code: 'not_found' };
 	const tried = { ...styles, ...declarationsOf(css) };
+	if (Object.values(tried).some((value) => LOADS.test(String(value)))) {
+		return { refused: true, code: 'bad_args' };
+	}
 	const { before, after } = tryOn(element, {
 		styles: tried,
 		classes,

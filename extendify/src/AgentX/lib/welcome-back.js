@@ -1,5 +1,9 @@
 import { abilityNamed } from '@agentx/lib/abilities';
-import { siteFacts, storeGuideDue } from '@agentx/lib/outstanding';
+import {
+	bookingsGuideDue,
+	siteFacts,
+	storeGuideDue,
+} from '@agentx/lib/outstanding';
 import { __ } from '@wordpress/i18n';
 
 const MOST = 3;
@@ -36,6 +40,12 @@ const undone = () => {
 			// translators: Sent for the user in the AI Agent's chat when they press Set up your store on its card; it opens the store setup guide.
 			text: __('Set up my store', 'extendify-local'),
 			details: { storeGuide: true },
+		},
+		bookingsGuideDue() && {
+			id: 'welcome-bookings',
+			// translators: Sent for the user in the AI Agent's chat when they press Set up bookings on its card; it opens the bookings setup guide.
+			text: __('Set up my bookings', 'extendify-local'),
+			details: { bookingsGuide: true },
 		},
 		!facts.icon && {
 			id: 'welcome-icon',

@@ -104,7 +104,7 @@ class Guard
         $hooks = [
             // Last, or a later filter can change a value after it passes here.
             ['pre_update_option', 'refuseOption', PHP_INT_MAX, 3],
-            ['add_option', 'refuseOptionChange', 10, 1],
+            ['add_option', 'refuseOptionChange', 10, 2],
             ['delete_option', 'refuseOptionChange', 10, 1],
             ['pre_uninstall_plugin', 'lift', 10, 1],
             ['delete_plugin', 'hold', 10, 1],
@@ -145,6 +145,10 @@ class Guard
             return $value;
         }
 
+        if (self::queuesCancellation($option, $value)) {
+            return $value;
+        }
+
         // Core skips an unchanged write too, but only after this filter runs.
         if ($value === $oldValue || \maybe_serialize($value) === \maybe_serialize($oldValue)) {
             return $value;
@@ -161,11 +165,12 @@ class Guard
      * An action cannot answer for the write, so add_option() and delete_option() are held only during a call.
      *
      * @param string $option - The option being added or deleted.
+     * @param mixed  $value  - The value being added, or null on a delete.
      * @return void
      */
-    public static function refuseOptionChange($option)
+    public static function refuseOptionChange($option, $value = null)
     {
-        if (self::exempt($option) || self::$lifted || !self::$calling) {
+        if (self::exempt($option) || self::$lifted || !self::$calling || self::queuesCancellation($option, $value)) {
             return;
         }
 
@@ -329,6 +334,34 @@ class Guard
         $value['general']['pages']['checkout_page_id'] = $oldValue['general']['pages']['checkout_page_id'] ?? null;
 
         return $value === $oldValue;
+    }
+
+    /**
+     * Duplicator cancels a backup by listing its id here. It builds any class the stored
+     * JSON names when it reads the option, so only a plain list of ids may pass.
+     *
+     * @param string $option - The option being written.
+     * @param mixed  $value  - The value being written, or null on a delete.
+     * @return boolean
+     */
+    private static function queuesCancellation($option, $value)
+    {
+        if ($option !== 'dupli_opt_expire_dupli_opt_pending_cancellations') {
+            return false;
+        }
+
+        // Duplicator deletes the list once it expires.
+        if ($value === null) {
+            return true;
+        }
+
+        $queue = is_string($value) ? json_decode($value, true) : null;
+        if (!is_array($queue) || array_keys($queue) !== ['expire', 'value'] || !is_array($queue['value'])) {
+            return false;
+        }
+
+        // The class marker is a key, so an id under a key is refused too.
+        return is_int($queue['expire']) && array_values(array_filter($queue['value'], 'is_int')) === $queue['value'];
     }
 
     /**

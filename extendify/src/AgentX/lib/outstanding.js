@@ -1,8 +1,10 @@
 import { setupSuggestions } from '@agentx/chat/suggestions';
+import { bookingsGuideEnded } from '@agentx/guide/bookings/BookingsGuide';
 import { isLive, STEPS } from '@agentx/guide/steps';
 import { storeGuideEnded } from '@agentx/guide/store/StoreGuide';
 import { offered } from '@agentx/lib/guide';
 import { ACTED, readHistory } from '@agentx/lib/nudges';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
 import { useChangedStore } from '@agentx/state/changed';
 import { useGuideStore } from '@agentx/state/guide';
 import { useImagesStore } from '@agentx/state/images';
@@ -10,6 +12,7 @@ import { useSettingsStore } from '@agentx/state/settings';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 
 export const STORE_NUDGE = 'store-nudge';
+export const BOOKINGS_NUDGE = 'bookings-nudge';
 
 export const siteFacts = () => {
 	const settings = useSettingsStore.getState();
@@ -20,6 +23,8 @@ export const siteFacts = () => {
 		tagline: Boolean(settings.description?.trim()),
 		live: isLive(settings),
 		store: !storeUnfinished(),
+		bookings: !bookingsUnfinished(),
+		'store-settled': storeSettled(),
 		'sample-phone': Boolean(window.extAgentXData?.samplePhone),
 		guide: guideComplete(useGuideStore.getState().steps),
 	};
@@ -78,6 +83,26 @@ export const storeGuideDue = () => {
 	);
 };
 
+export const bookingsUnfinished = () => {
+	const bookings = useBookingsGuideStore.getState();
+	return Boolean(bookings.available) && !bookingsGuideEnded(bookings);
+};
+
+const storeSettled = () =>
+	!storeUnfinished() || Boolean(readHistory()[STORE_NUDGE]?.interactedAt);
+
+// Bookings come after the store, once its guide is finished or turned down.
+export const bookingsGuideDue = () => {
+	const history = readHistory()[BOOKINGS_NUDGE];
+	return (
+		bookingsUnfinished() &&
+		guideComplete(useGuideStore.getState().steps) &&
+		storeSettled() &&
+		!history?.calledAt &&
+		!history?.interactedAt
+	);
+};
+
 // A store site's setup joins the bell once the user does something other than start it.
 export const storeNotified = () => {
 	const store = useStoreGuideStore.getState();
@@ -87,3 +112,9 @@ export const storeNotified = () => {
 		!storeGuideEnded(store)
 	);
 };
+
+// An account confirmed after the Site Guide ended missed its offer there.
+export const bookingsNotified = () =>
+	bookingsUnfinished() &&
+	(Boolean(readHistory()[ACTED]?.since) ||
+		guideComplete(useGuideStore.getState().steps));

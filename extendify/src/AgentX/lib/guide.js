@@ -1,4 +1,5 @@
 import { useGuideStore } from '@agentx/state/guide';
+import { safeParseJson } from '@shared/lib/parsing';
 import apiFetch from '@wordpress/api-fetch';
 import { decodeEntities } from '@wordpress/html-entities';
 
@@ -39,19 +40,30 @@ export const searchUrl = () => {
 	}
 };
 
+export const cachedDomains = () => {
+	const domains = safeParseJson(window.extSharedData?.resourceData)?.domains;
+	return Array.isArray(domains)
+		? domains.filter((domain) => domain && typeof domain === 'string')
+		: [];
+};
+
+export const onTemporaryAddress = () => {
+	const host = window.location.hostname.toLowerCase();
+	return (window.extAgentXData?.stagingSites ?? []).some((site) =>
+		host.includes(String(site).toLowerCase()),
+	);
+};
+
 // A look swaps the home page's top section, and a domain needs the host's search page.
 // The site setup's rule: the partner turned it on and the site is on a temporary address.
 // Its names aren't required here: an empty cache waits on cron, and the step fetches its own.
 const domainOffered = () => {
 	if (!searchUrl()) return false;
 	if (window.extSharedData?.devbuild) return true;
-	const { domainTask, stagingSites = [] } = window.extAgentXData ?? {};
-	const host = window.location.hostname.toLowerCase();
-	const temporary = stagingSites.some((site) =>
-		host.includes(String(site).toLowerCase()),
-	);
 	return (
-		Boolean(domainTask) && temporary && Boolean(window.extSharedData?.siteTitle)
+		Boolean(window.extAgentXData?.domainTask) &&
+		onTemporaryAddress() &&
+		Boolean(window.extSharedData?.siteTitle)
 	);
 };
 

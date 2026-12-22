@@ -1,11 +1,16 @@
 import { track } from '@agentx/lib/track';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
 import { useGuideStore } from '@agentx/state/guide';
 import { useSelectionStore } from '@agentx/state/selection';
 import { useShellStore } from '@agentx/state/shell';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 
 // Every guide's steps, by the name its events carry.
-const GUIDES = { site: useGuideStore, store: useStoreGuideStore };
+const GUIDES = {
+	site: useGuideStore,
+	store: useStoreGuideStore,
+	bookings: useBookingsGuideStore,
+};
 
 // Tracked where the state changes, so every control that sets it counts.
 export const watchStores = () => {

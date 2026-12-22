@@ -6,6 +6,13 @@ import apiFetch from '@wordpress/api-fetch';
 const escaped = (text) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// Core keeps an admin's title as HTML, and the post title block prints it as is.
+export const plainTitle = (title) =>
+	title
+		?.replace(/<[^>]*>?/g, '')
+		.replace(/[<>]/g, '')
+		.trim();
+
 const blockOf = ({ kind, text }) =>
 	kind === 'heading'
 		? `<!-- wp:heading -->\n<h2 class="wp-block-heading">${escaped(text)}</h2>\n<!-- /wp:heading -->`
@@ -28,7 +35,7 @@ export const makePost = async ({ title, content, photo }, step = () => {}) => {
 		path: '/wp/v2/posts',
 		method: 'POST',
 		data: {
-			title,
+			title: plainTitle(title),
 			status: 'draft',
 			content: content.map(blockOf).join('\n\n'),
 			...(media && { featured_media: media.id }),

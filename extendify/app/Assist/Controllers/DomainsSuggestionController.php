@@ -39,12 +39,13 @@ class DomainsSuggestionController
         // Get the data directly from the database.
         $partnerData = \get_option('extendify_partner_data_v2', []);
 
-        // Return early if neither of the banners are enabled.
         if (
             !($partnerData['showDomainBanner'] ?? false)
             && !($partnerData['showDomainTask'] ?? false)
             && !($partnerData['showSecondaryDomainBanner'] ?? false)
             && !($partnerData['showSecondaryDomainTask'] ?? false)
+            && !($partnerData['showPrimaryDomainRecommendationAgentTask'] ?? false)
+            && !($partnerData['showSecondaryDomainRecommendationAgentTask'] ?? false)
         ) {
             return new \WP_REST_Response([]);
         }

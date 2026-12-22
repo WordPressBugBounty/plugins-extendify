@@ -13,14 +13,13 @@ import {
 } from '@agentx/guide/icons';
 import { LookStep } from '@agentx/guide/LookStep';
 import { save } from '@agentx/lib/draft';
-import { searchUrl } from '@agentx/lib/guide';
+import { cachedDomains, searchUrl } from '@agentx/lib/guide';
 import { headerLogo } from '@agentx/lib/logo-title';
 import { saveSetting } from '@agentx/lib/settings';
 import { showDraft } from '@agentx/lib/show-draft';
 import { useDraftStore } from '@agentx/state/draft';
 import { useSettingsStore } from '@agentx/state/settings';
 import { createDomainUrlLink } from '@assist/lib/domains';
-import { safeParseJson } from '@shared/lib/parsing';
 import apiFetch from '@wordpress/api-fetch';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -64,10 +63,8 @@ const TitleStep = ({ values, onChange }) => (
 );
 
 const useDomains = () => {
-	const cached = safeParseJson(window.extSharedData?.resourceData)?.domains;
-	const [domains, setDomains] = useState(
-		Array.isArray(cached) && cached.length ? cached : null,
-	);
+	const cached = cachedDomains();
+	const [domains, setDomains] = useState(cached.length ? cached : null);
 	useEffect(() => {
 		if (domains) return;
 		apiFetch({ path: '/extendify/v1/agentx/domains' }).then(

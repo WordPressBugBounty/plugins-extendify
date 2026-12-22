@@ -1,4 +1,5 @@
 import { showSaved } from '@agentx/lib/settings';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
 import { usePluginNamesStore } from '@agentx/state/plugin-names';
 import { usePluginsStore } from '@agentx/state/plugins';
 import { useScreensStore } from '@agentx/state/screens';
@@ -143,13 +144,17 @@ const loadDashboardPage = () =>
 
 const refreshPlugins = async () => {
 	await loadDashboardPage();
-	const { storeGuide, screens, ...plugins } = await apiFetch({
+	const { storeGuide, bookingsGuide, screens, ...plugins } = await apiFetch({
 		path: '/extendify/v1/agentx/plugins',
 	});
 	usePluginsStore.setState(plugins);
 	useStoreGuideStore.setState({
 		...storeGuide,
 		available: Boolean(storeGuide),
+	});
+	useBookingsGuideStore.setState({
+		...bookingsGuide,
+		available: Boolean(bookingsGuide),
 	});
 	if (screens) useScreensStore.setState({ screens });
 };

@@ -3,7 +3,9 @@ import {
 	GHOST_SMALL,
 	GUIDE_CAPTION,
 	OUTLINED_SMALL,
+	SKELETON,
 } from '@agentx/chat/styles';
+import { Field, INPUT, LABEL } from '@agentx/guide/Field';
 import {
 	CardIcon,
 	DoorOpenIcon,
@@ -38,28 +40,7 @@ import { useEffect, useId, useRef, useState } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 
-const INPUT =
-	'agentx-focus h-9 w-full min-w-0 rounded-agentx-control border border-solid border-agentx-field-border bg-agentx-guide-field px-2.5 text-agentx-body font-normal text-agentx-ink';
-const LABEL =
-	'flex min-w-0 flex-col gap-1.5 text-agentx-caption font-agentx-button';
-
 const { adminUrl = '' } = window.extSharedData ?? {};
-
-const Field = ({ label, value, onChange, ...props }) => (
-	<label className={LABEL}>
-		{label}
-		<input
-			type="text"
-			value={value ?? ''}
-			onChange={(event) => onChange(event.target.value)}
-			className={INPUT}
-			{...props}
-		/>
-	</label>
-);
-
-const SKELETON =
-	'animate-pulse rounded-agentx-control bg-agentx-hover motion-reduce:animate-none';
 
 const FieldSkeleton = () => (
 	<span className="flex min-w-0 flex-col gap-1.5">

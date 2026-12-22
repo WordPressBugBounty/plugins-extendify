@@ -1,6 +1,7 @@
 import { showSaved } from '@agentx/lib/settings';
 import { usePluginsStore } from '@agentx/state/plugins';
 import apiFetch from '@wordpress/api-fetch';
+import { dateI18n, getSettings } from '@wordpress/date';
 import { __, sprintf } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 import { create } from 'zustand';
@@ -30,6 +31,58 @@ const movedSwitcher = ({ version }, { version: was, index, location }) => {
 		version,
 		list.map((each) => (each.index === index ? { ...each, location } : each)),
 	);
+};
+
+// Weglot removes an exclusion by its id, so the ask names it from the rules read earlier.
+const excludedPaths = new Map();
+export const foundExcludedPath = (id) => excludedPaths.get(id);
+
+const listExcludedPaths = ({ excluded_paths: paths }) => {
+	if (!Array.isArray(paths)) return;
+	for (const path of paths) if (path?.id) excludedPaths.set(path.id, path);
+};
+
+// Duplicator deletes a backup by its id, so the ask names it from here; null for one it couldn't name.
+export const useBackupsStore = create(() => ({}));
+
+const listBackups = (backups) =>
+	useBackupsStore.setState(
+		Object.fromEntries(
+			backups.map(({ id, name, created }) => [
+				id,
+				name && created ? { name, created } : null,
+			]),
+		),
+	);
+
+// Duplicator answers in UTC, and its own list shows the site's time.
+export const backupTime = (created) =>
+	dateI18n(getSettings().formats.datetime, `${created.replace(' ', 'T')}Z`);
+
+const dated = (backup) =>
+	backup?.created ? { ...backup, created: backupTime(backup.created) } : backup;
+
+const ANSWERS = {
+	'duplicator/backup-list': (answer) => ({
+		...answer,
+		backups: answer.backups?.map(dated),
+	}),
+	'duplicator/backup-get': dated,
+	'duplicator/backup-protection-status': (answer) => ({
+		...answer,
+		last_remote_backup: dated(answer.last_remote_backup),
+	}),
+};
+
+const readingBackups = new Set();
+export const foundBackup = (id) => {
+	const backup = useBackupsStore.getState()[id];
+	if (backup !== undefined || !id || readingBackups.has(id)) return backup;
+	readingBackups.add(id);
+	runAbility('duplicator/backup-get', { id })
+		.catch(() => listBackups([{ id }]))
+		.finally(() => readingBackups.delete(id));
+	return null;
 };
 
 // WPForms' field types on this site, Pro adding more, named in the site's language.
@@ -65,9 +118,13 @@ const FOLLOWS = {
 	'wpforms/describe-editing-schema': ({ field_types: types }) =>
 		Array.isArray(types) && useFieldTypesStore.setState({ types }),
 	'wpforms/create-form': ({ form_id: id }, { title }) => listForm(id, title),
+	'duplicator/backup-list': ({ backups }) =>
+		Array.isArray(backups) && listBackups(backups),
+	'duplicator/backup-get': (backup) => backup.id && listBackups([backup]),
 	'weglot/get-switchers': listSwitchers,
 	'weglot/remove-switcher': listSwitchers,
 	'weglot/move-switcher': movedSwitcher,
+	'weglot/get-translation-rules': listExcludedPaths,
 	'wpforms/update-form-settings': (
 		{ form_id: id, updated = [] },
 		{ settings },
@@ -99,6 +156,18 @@ const keyedTypes = async (types) => {
 	return types.map((type) => keyedType(type, known));
 };
 
+// Weglot shows hidden languages to admins, and the frame loads as one, so the hide looks failed.
+const NOTES = {
+	'weglot/update-language': ({ published }) =>
+		published === false && {
+			forUser:
+				'Visitors no longer see this language. Administrators still see it in the language switcher so they can preview it.',
+		},
+};
+
+const isRecord = (value) =>
+	Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
 const INPUTS = {
 	'imagify/bulk-optimize': async (input) => ({ context: 'wp', ...input }),
 	'wpforms/add-field': async (input) => {
@@ -129,8 +198,12 @@ export const abilityNamed = (name) => {
 	return null;
 };
 
+// Duplicator leaves idempotent unset on its delete, which then reads as an update.
+const DELETES = ['duplicator/backup-delete'];
+
 // Core's DELETE verb; destructive alone is an update, like a new price.
-export const isDelete = ({ annotations }) =>
+export const isDelete = ({ name, annotations }) =>
+	DELETES.includes(name) ||
 	Boolean(annotations.destructive && annotations.idempotent);
 
 // SimplyBook leaves readonly unset on every ability; a list or get by its name only reads.
@@ -194,6 +267,14 @@ const queried = (path, input) => {
 	return addQueryArgs(path, { input: queryable(input) });
 };
 
+// A plugin's own AI switch is the owner's to turn on, so its refusal links there.
+export const SWITCHES = {
+	duplicator_unsafe_disabled: {
+		plugin: 'Duplicator',
+		page: 'admin.php?page=duplicator-settings&tab=general',
+	},
+};
+
 export const runAbility = async (name, given, { confirm = true } = {}) => {
 	const ability = abilityNamed(name);
 	if (!ability) throw new Error(`${name} isn't available on this site.`);
@@ -245,7 +326,9 @@ export const runAbility = async (name, given, { confirm = true } = {}) => {
 	});
 	FOLLOWS[name]?.(result ?? {}, input ?? {});
 	if (!reads(ability) && !WATCHED.includes(name)) await showSaved();
-	return result;
+	const note = NOTES[name]?.(input ?? {});
+	if (!isRecord(result)) return result;
+	return { ...(ANSWERS[name]?.(result) ?? result), ...note };
 };
 
 const isSchema = (value) =>

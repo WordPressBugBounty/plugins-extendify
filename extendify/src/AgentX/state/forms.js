@@ -7,21 +7,33 @@ import { create } from 'zustand';
 export const useFormsStore = create(() => ({ forms: [] }));
 
 // A card drawn before its list came in shows a text box until it does.
-const redrawn = (tool) => () =>
-	useFormsStore.setState(({ forms }) => ({
-		forms: forms.map((form) => {
-			if (form.tool !== tool) return form;
-			const drawn = formOf({
-				type: `tool-${form.tool}`,
-				toolCallId: form.call,
-				input: form.input,
-			});
-			return drawn ? { ...form, fields: drawn.fields } : form;
-		}),
-	}));
+const redrawn =
+	(...tools) =>
+	() =>
+		useFormsStore.setState(({ forms }) => ({
+			forms: forms.map((form) => {
+				if (!tools.includes(form.tool)) return form;
+				const drawn = formOf({
+					type: `tool-${form.tool}`,
+					toolCallId: form.call,
+					input: form.input,
+				});
+				return drawn
+					? { ...form, title: drawn.title, fields: drawn.fields }
+					: form;
+			}),
+		}));
 
 useFieldTypesStore.subscribe(redrawn('wpforms__add-field'));
-useWeglotLanguagesStore.subscribe(redrawn('weglot__add-language'));
+useWeglotLanguagesStore.subscribe(
+	redrawn(
+		'weglot__add-language',
+		'weglot__update-language',
+		'weglot__remove-language',
+		'weglot__add-excluded-path',
+		'weglot__update-excluded-path',
+	),
+);
 
 const changed = (id, change) =>
 	useFormsStore.setState(({ forms }) => ({

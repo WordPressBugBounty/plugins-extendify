@@ -1632,6 +1632,103 @@ export const STATES = {
 			},
 		},
 	},
+	bookingsGuide: {
+		label: 'Bookings setup guide',
+		messages: [
+			{
+				id: 'demo-bookings-asked',
+				role: 'user',
+				parts: [{ type: 'text', text: 'Help me set up bookings' }],
+			},
+			{
+				id: 'demo-bookings-guide',
+				role: 'assistant',
+				parts: [{ type: 'data-guide', data: { guide: 'bookings' } }],
+			},
+		],
+	},
+	bookingsFinished: {
+		label: 'Bookings setup finished',
+		messages: [
+			{
+				id: 'demo-bookings-finished',
+				role: 'assistant',
+				parts: [
+					{
+						type: 'text',
+						text: 'You’ve finished setting up bookings. If you need anything, just let me know.',
+					},
+				],
+			},
+		],
+	},
+	storeFinishedBookings: {
+		label: 'Store setup finished, then the bookings setup next',
+		messages: [
+			{
+				id: 'demo-store-finished-bookings',
+				role: 'assistant',
+				parts: [
+					{ type: 'text', text: 'You’ve finished setting up your store.' },
+					{
+						type: 'data-nudge',
+						data: {
+							id: 'bookings-nudge',
+							lead: 'Next we should focus on setting up SimplyBook.',
+						},
+					},
+				],
+			},
+		],
+		nudges: {
+			inline: {
+				id: 'bookings-nudge',
+				text: 'Set up my bookings',
+				type: 'action',
+				card: {
+					text: 'Do you want to set up your bookings?',
+					icon: 'calendar',
+					button: 'Set up bookings',
+				},
+				details: { bookingsGuide: true },
+			},
+		},
+	},
+	bookingsAsked: {
+		label: 'Bookings setup brought up on its own',
+		messages: [
+			{
+				id: 'demo-bookings-ask-asked',
+				role: 'user',
+				parts: [{ type: 'text', text: 'Change the time zone to New York' }],
+			},
+			{
+				id: 'demo-bookings-ask-reply',
+				role: 'assistant',
+				parts: [{ type: 'text', text: 'I set your time zone to New York.' }],
+			},
+		],
+		nudges: {
+			placeholder: {
+				id: 'bookings-nudge',
+				text: 'Set up my bookings',
+				type: 'placeholder',
+				details: { bookingsGuide: true },
+			},
+			gutter: {
+				id: 'bookings-nudge',
+				text: 'Set up my bookings',
+				type: 'action',
+				slot: 'gutter',
+				card: {
+					text: 'Your bookings aren’t set up yet. Want to set them up now?',
+					icon: 'calendar',
+					button: 'Set up bookings',
+				},
+				details: { bookingsGuide: true },
+			},
+		},
+	},
 	storeFinishedPhone: {
 		label: 'Store setup finished, then the sample phone next',
 		messages: [
@@ -3764,6 +3861,15 @@ const GROUPS = [
 		],
 	],
 	['WPForms', ['fieldForm', 'fieldMoveAsking', 'fieldRemoveAsking']],
+	[
+		'SimplyBook',
+		[
+			'bookingsGuide',
+			'bookingsFinished',
+			'storeFinishedBookings',
+			'bookingsAsked',
+		],
+	],
 	[
 		'Imagify',
 		[

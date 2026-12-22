@@ -1,3 +1,4 @@
+import { plainTitle } from '@agentx/lib/make-post';
 import { refreshScreens } from '@agentx/state/screens';
 import { AI_HOST } from '@constants';
 import { addIdAttributeToBlock } from '@launch/lib/blocks';
@@ -120,7 +121,7 @@ export const makePage = async ({ title, description }, step = () => {}) => {
 		path: '/wp/v2/pages',
 		method: 'POST',
 		data: {
-			title: title || pageProfile?.aiTitle,
+			title: plainTitle(title || pageProfile?.aiTitle),
 			status: 'draft',
 			content: contentOf(processed, withTitle),
 			template: withTitle ? 'page-with-title' : 'no-title-sticky-header',

@@ -8,6 +8,7 @@ import { failedStep, Steps } from '@agentx/chat/Steps';
 import { PRESS } from '@agentx/chat/styles';
 import { rehypeSwatches, Swatched } from '@agentx/chat/swatches';
 import { isCard } from '@agentx/chat/tools';
+import { BookingsGuide } from '@agentx/guide/bookings/BookingsGuide';
 import { Guide } from '@agentx/guide/Guide';
 import { DocumentIcon } from '@agentx/guide/icons';
 import { StoreGuide } from '@agentx/guide/store/StoreGuide';
@@ -569,6 +570,12 @@ export const Messages = ({
 									<GuideLock key="store-guide">
 										<StoreGuide chat={chat} />
 									</GuideLock>,
+								);
+							}
+							if (block.guide === 'bookings') {
+								return shown(
+									'bookings-guide',
+									<BookingsGuide key="bookings-guide" chat={chat} />,
 								);
 							}
 							if (block.guide) {

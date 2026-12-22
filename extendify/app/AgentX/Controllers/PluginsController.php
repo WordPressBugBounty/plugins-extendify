@@ -9,6 +9,7 @@ namespace Extendify\AgentX\Controllers;
 defined('ABSPATH') || die('No direct access.');
 
 use Extendify\AgentX\Abilities;
+use Extendify\AgentX\BookingsGuide;
 use Extendify\AgentX\PluginFacts;
 use Extendify\AgentX\Plugins;
 use Extendify\AgentX\Screens;
@@ -29,6 +30,7 @@ class PluginsController
             'abilities' => Abilities::discover(),
             'summary' => SiteFacts::summary(),
             'storeGuide' => StoreGuide::current(),
+            'bookingsGuide' => BookingsGuide::current(),
             'screens' => Screens::all(),
         ]);
     }

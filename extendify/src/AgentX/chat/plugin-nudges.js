@@ -18,7 +18,12 @@ import {
 	WEIGHT,
 	weighed,
 } from '@agentx/lib/nudges';
-import { onShop, STORE_NUDGE, siteFacts } from '@agentx/lib/outstanding';
+import {
+	BOOKINGS_NUDGE,
+	onShop,
+	STORE_NUDGE,
+	siteFacts,
+} from '@agentx/lib/outstanding';
 import { pageInView } from '@agentx/lib/page-in-view';
 import { activePlugin, setupOf } from '@agentx/lib/plugins';
 import { track } from '@agentx/lib/track';
@@ -119,6 +124,32 @@ const storeNudge = (lead) =>
 		['missing:store', 'previously-interacted:7'],
 	);
 
+const BOOKINGS_NEXT = () =>
+	// translators: Said by the AI Agent right after the user finishes setting up their website or its store, leading into a card that offers to set up bookings with the SimplyBook plugin.
+	__('Next we should focus on setting up SimplyBook.', 'extendify-local');
+
+const bookingsNudge = (lead) =>
+	nudgeOf(
+		{
+			id: BOOKINGS_NUDGE,
+			lead,
+			// translators: Asked on the AI Agent's card on a website that takes bookings with SimplyBook and whose bookings aren't set up yet, over a button that opens the bookings setup.
+			note: __('Do you want to set up your bookings?', 'extendify-local'),
+			// translators: On the AI Agent's card above its chat box, brought up on its own on a website whose SimplyBook bookings aren't set up yet, over Not now and a button that opens the bookings setup.
+			ask: __(
+				'Your bookings aren’t set up yet. Want to set them up now?',
+				'extendify-local',
+			),
+			icon: 'calendar',
+			// translators: Sent for the user in the AI Agent's chat when they press Set up bookings on its card; it opens the bookings setup guide.
+			text: __('Set up my bookings', 'extendify-local'),
+			// translators: Button on the AI Agent's card on a website whose SimplyBook bookings aren't set up yet, that opens the bookings setup guide.
+			button: __('Set up bookings', 'extendify-local'),
+			details: { bookingsGuide: true },
+		},
+		['missing:bookings', 'has:store-settled', 'previously-interacted:7'],
+	);
+
 const phoneNudge = (lead) =>
 	nudgeOf(
 		{
@@ -160,11 +191,22 @@ const exploreNudge = () =>
 // The sources that fill the list besides a reply, each with the weight it gives.
 const afterGuide = () =>
 	weighed(
-		[storeNudge(STORE_NEXT()), phoneNudge(ATTENTION()), exploreNudge()],
+		[
+			storeNudge(STORE_NEXT()),
+			bookingsNudge(BOOKINGS_NEXT()),
+			phoneNudge(ATTENTION()),
+			exploreNudge(),
+		],
 		WEIGHT.after,
 	);
 
 const afterStore = () =>
+	weighed(
+		[bookingsNudge(BOOKINGS_NEXT()), phoneNudge(ATTENTION()), exploreNudge()],
+		WEIGHT.after,
+	);
+
+const afterBookings = () =>
 	weighed([phoneNudge(ATTENTION()), exploreNudge()], WEIGHT.after);
 
 export const afterPhone = () =>
@@ -221,6 +263,31 @@ export const storeFinished = () =>
 			'extendify-local',
 		),
 		topOf(afterStore()),
+	);
+
+// Turning the store card down settles the store, which was all that held bookings back.
+export const storeTurnedDown = async () => {
+	const next = topOf(weighed([bookingsNudge(BOOKINGS_NEXT())], WEIGHT.after));
+	if (!next) return;
+	const message = {
+		id: generateId(),
+		role: 'assistant',
+		parts: [{ type: 'data-nudge', data: { id: next.id, lead: next.lead } }],
+	};
+	showNudge(message.id, next, { at: 'end' });
+	if (await addPluginMessage(message)) markNudgeShown(next);
+};
+
+export const bookingsFinished = () =>
+	sayFinished(
+		// translators: Said by the AI Agent right after the user finishes its SimplyBook bookings setup steps, before a card that asks about the next thing to do.
+		__('You’ve finished setting up bookings.', 'extendify-local'),
+		// translators: Said by the AI Agent right after the user finishes its SimplyBook bookings setup steps, when nothing else is due.
+		__(
+			'You’ve finished setting up bookings. If you need anything, just let me know.',
+			'extendify-local',
+		),
+		topOf(afterBookings()),
 	);
 
 // Opening the agent on a page, or moving to one, brings up only that page's nudge.

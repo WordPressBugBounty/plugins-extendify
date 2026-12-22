@@ -13,6 +13,14 @@ class Weglot
     // phpcs:disable PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
     const WRITES = [
         'weglot/add-language',
+        'weglot/update-language',
+        'weglot/remove-language',
+        'weglot/add-excluded-block',
+        'weglot/update-excluded-block',
+        'weglot/remove-excluded-block',
+        'weglot/add-excluded-path',
+        'weglot/update-excluded-path',
+        'weglot/remove-excluded-path',
         'weglot/add-custom-css',
         'weglot/set-custom-css',
         'weglot/clear-custom-css',

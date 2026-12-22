@@ -8,6 +8,7 @@ namespace Extendify\AgentX\Controllers;
 
 defined('ABSPATH') || die('No direct access.');
 
+use Extendify\AgentX\BookingsGuide;
 use Extendify\AgentX\Guide;
 use Extendify\AgentX\StoreGuide;
 use Extendify\Assist\Controllers\DomainsSuggestionController;
@@ -36,6 +37,22 @@ class GuideController
     {
         $params = $request->get_json_params() ?: [];
         $saved = StoreGuide::markDone(\sanitize_key((string) ($params['step'] ?? '')));
+        return \is_wp_error($saved) ? $saved : new \WP_REST_Response($saved);
+    }
+
+    // The user may have just edited on simplybook.me.
+    public static function bookings()
+    {
+        $bookings = BookingsGuide::current(true);
+        return $bookings === null
+            ? BookingsGuide::unconnected()
+            : new \WP_REST_Response($bookings);
+    }
+
+    public static function bookingsStep(\WP_REST_Request $request)
+    {
+        $params = $request->get_json_params() ?: [];
+        $saved = BookingsGuide::markDone(\sanitize_key((string) ($params['step'] ?? '')));
         return \is_wp_error($saved) ? $saved : new \WP_REST_Response($saved);
     }
 

@@ -8,6 +8,8 @@ namespace Extendify\AgentX;
 
 defined('ABSPATH') || die('No direct access.');
 
+use SimplyBook\Bootstrap\App;
+
 /**
  * Gives administrators the capability every SimplyBook ability checks.
  */
@@ -28,7 +30,7 @@ class SimplyBookSetup
     // Blocks a non-admin request from changing roles; only administrators get it, as on activation.
     public static function grant()
     {
-        if (!\class_exists('\\SimplyBook\\Bootstrap\\Plugin') || !\current_user_can('manage_options')) {
+        if (!self::active() || !\current_user_can('manage_options')) {
             return;
         }
 
@@ -39,13 +41,71 @@ class SimplyBookSetup
         }
     }
 
+    // Another plugin's autoloader still finds SimplyBook's classes once it's deactivated.
+    private static function active()
+    {
+        return \class_exists('\\SimplyBook\\Bootstrap\\Plugin', false);
+    }
+
+    // Onboarding is marked done before the account exists.
+    public static function connected()
+    {
+        return self::active() && (bool) \get_option('simplybook_token_admin');
+    }
+
     public static function setupPage()
     {
         // Unconnected, every SimplyBook list comes back empty, read as a business with nothing to book.
-        if (!\class_exists('\\SimplyBook\\Bootstrap\\Plugin') || \get_option('simplybook_onboarding_completed')) {
+        if (!self::active() || self::connected()) {
             return null;
         }
 
         return \admin_url(self::PAGE);
+    }
+
+    /**
+     * Runs one of SimplyBook's CRUD endpoints, keeping its validation and messages.
+     *
+     * @param string       $endpoint - The endpoint's class.
+     * @param string       $method   - The HTTP method.
+     * @param array        $params   - The request's fields.
+     * @param integer|null $id       - The item's id, for one item.
+     * @return array|\WP_Error
+     */
+    public static function send($endpoint, $method, array $params = [], $id = null)
+    {
+        // Its routes register only on its own URLs.
+        $request = new \WP_REST_Request($method);
+        $request->set_body_params($params);
+        if ($id !== null) {
+            $request->set_url_params(['id' => (string) $id]);
+        }
+
+        $handler = App::getInstance()->get($endpoint);
+        $response = $id === null
+            ? $handler->handleCollectionRequest($request)
+            : $handler->handleSingleRequest($request);
+
+        $body = $response->get_data();
+        if ($response->get_status() < 400) {
+            return $body['data'] ?? [];
+        }
+
+        $data = $body['data'] ?? [];
+        $errors = $body['errors'] ?? [];
+        $reasons = [];
+        foreach ($errors as $field => $messages) {
+            $reasons[] = $field . ': ' . implode(' ', (array) $messages);
+        }
+
+        if (is_string($data['error'] ?? null)) {
+            $reasons[] = $data['error'];
+        }
+
+        return new \WP_Error(
+            ($data['code'] ?? '') === 'limit_reached' ? 'limit_reached' : 'simplybook_refused',
+            trim(($body['message'] ?? '') . ' ' . implode(' ', $reasons)),
+            ['status' => $response->get_status(), 'errors' => $errors]
+        );
     }
 }

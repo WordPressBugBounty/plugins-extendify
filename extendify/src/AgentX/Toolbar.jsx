@@ -1,20 +1,35 @@
 import { CARD_ICONS, PLUGIN_LOGOS } from '@agentx/chat/CardBadge';
-import { startStoreGuide, submit } from '@agentx/chat/conversation';
+import {
+	startBookingsGuide,
+	startStoreGuide,
+	submit,
+} from '@agentx/chat/conversation';
 import { InlineNewTabMark, NewTabMark } from '@agentx/chat/NewTabLink';
 import { PLANS } from '@agentx/chat/proactive';
 import { CLOSE_BASE, GHOST_SMALL, PRESS } from '@agentx/chat/styles';
-import { StorefrontIcon } from '@agentx/guide/icons';
+import { bookingsStepDone } from '@agentx/guide/bookings/BookingsGuide';
+import { BOOKINGS_STEPS } from '@agentx/guide/bookings/steps';
+import { CalendarCheckIcon, StorefrontIcon } from '@agentx/guide/icons';
 import { shownStoreSteps, storeStepDone } from '@agentx/guide/store/StoreGuide';
 import { designLogo } from '@agentx/lib/design-logos';
+import { recordDomainActivity } from '@agentx/lib/domain-activity';
+import { bellDomain } from '@agentx/lib/domain-bell';
 import { imagifyQuotaNote } from '@agentx/lib/imagify-quota';
 import { markCalled, readCleared, setCleared } from '@agentx/lib/nudges';
-import { outstandingNudges, storeNotified } from '@agentx/lib/outstanding';
+import {
+	bookingsNotified,
+	outstandingNudges,
+	storeNotified,
+} from '@agentx/lib/outstanding';
 import { postShown } from '@agentx/lib/presence';
 import { track } from '@agentx/lib/track';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
+import { useGuideStore } from '@agentx/state/guide';
 import { useRunStore } from '@agentx/state/run';
 import { forgetMinimized, useShellStore } from '@agentx/state/shell';
 import { useStoreGuideStore } from '@agentx/state/store-guide';
 import { Tooltip } from '@agentx/Tooltip';
+import { deleteDomainCache } from '@assist/lib/domains';
 import { useAvailableStore } from '@notifications/available';
 import { iconFor } from '@notifications/icons';
 import { resolveNotificationLink } from '@notifications/notification-link';
@@ -22,7 +37,13 @@ import { notificationsIn } from '@notifications/selection';
 import { fillsSlot, SLOTS } from '@notifications/slots';
 import { useNotificationsStore } from '@notifications/state';
 import { siteHost } from '@shared/lib/site-host';
-import { useEffect, useId, useRef, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	bell,
@@ -202,6 +223,7 @@ const stepFocus = (event, menu) => {
 };
 
 const STORE_ITEM = 'store-guide';
+const BOOKINGS_ITEM = 'bookings-guide';
 const QUOTA_ITEM = 'imagify-quota';
 
 const ImagifyLogo = ({ className }) => {
@@ -241,11 +263,21 @@ const taskIcon = (name) => {
 	return taskIcons.get(name);
 };
 
-// The store guide, when WooCommerce is active and the user can manage it, and the setup still open after the site's first day.
+const domainTitle = (type) =>
+	type === 'primary'
+		? // translators: Heading of a task under the bell atop the AI Agent, when the site still runs on the hosting company's temporary web address. Keep it short.
+			__("You're using a temporary domain", 'extendify-local')
+		: // translators: Heading of a task under the bell atop the AI Agent suggesting the owner register a second domain name for a site that already has its own. Keep it short.
+			__('Add an additional domain', 'extendify-local');
+
+// The store and bookings guides, when their plugin is set up for the user, and the setup still open after the site's first day.
 
 export const NotificationBell = () => {
 	const id = useId();
 	const store = useStoreGuideStore();
+	const bookings = useBookingsGuideStore();
+	// Subscribed only to redraw: a finished Site Guide lists the bookings task.
+	useGuideStore((state) => state.steps);
 	const working = useRunStore((state) => state.working);
 	const available = useAvailableStore((state) => state.notifications);
 	const {
@@ -258,6 +290,10 @@ export const NotificationBell = () => {
 	const [open, setOpen] = useState(false);
 	const [place, setPlace] = useState({});
 	const [cleared, setClearedIds] = useState(readCleared);
+	const clearLocal = (id, on) => {
+		setCleared(id, on);
+		setClearedIds(readCleared());
+	};
 	const [showCleared, setShowCleared] = useState(false);
 	const button = useRef(null);
 	const menu = useRef(null);
@@ -273,6 +309,12 @@ export const NotificationBell = () => {
 	);
 	const quota = demoBell?.[QUOTA_ITEM] ?? imagifyQuotaNote();
 	const storeListed = storeNotified();
+	const bookingsListed = bookingsNotified();
+	const bookingsDone = BOOKINGS_STEPS.filter(({ id: step }) =>
+		bookingsStepDone(bookings, step),
+	).length;
+	const offer = useMemo(bellDomain, []);
+	const offerLabel = offer && domainTitle(offer.type);
 	const tasks = notificationsIn(
 		SLOTS.TASK_CENTER,
 		demoBell?.[SLOTS.TASK_CENTER] ?? available,
@@ -286,11 +328,16 @@ export const NotificationBell = () => {
 		demoWaiting +
 		tasks.filter(({ slug }) => !isCleared(slug)).length +
 		Number(storeListed && !isCleared(STORE_ITEM)) +
+		Number(bookingsListed && !isCleared(BOOKINGS_ITEM)) +
+		Number(Boolean(offer) && !isCleared(offer.id)) +
 		Number(Boolean(quota) && !isCleared(QUOTA_ITEM)) +
 		outstandingNudges().filter(({ id: nudge }) => !isCleared(nudge)).length;
 	const shop =
 		// translators: A request written as the user to the AI Agent, which a task under its bell puts in the chat, followed by the store setup guide.
 		__('Help me set up my shop', 'extendify-local');
+	const booking =
+		// translators: A request written as the user to the AI Agent, which a task under its bell puts in the chat, followed by the bookings setup guide.
+		__('Help me set up bookings', 'extendify-local');
 	const items = open
 		? [
 				...(quota
@@ -322,6 +369,7 @@ export const NotificationBell = () => {
 						title,
 						message: notification['cta-label'],
 						external: true,
+						seen: () => recordNotificationView(notification.slug),
 						go: () => {
 							recordNotificationClick(notification.slug);
 							window.open(
@@ -332,6 +380,29 @@ export const NotificationBell = () => {
 						},
 					};
 				}),
+				...(offer
+					? [
+							{
+								id: offer.id,
+								Icon: taskIcon(),
+								name: offerLabel,
+								title: offerLabel,
+								message: sprintf(
+									// translators: %s is a domain name, like brightside.com. A task under the bell atop the AI Agent that opens the hosting company's domain search for it in a new tab. Keep it short.
+									__('%s is available for your site', 'extendify-local'),
+									offer.domain,
+								),
+								external: true,
+								seen: () => recordDomainActivity(offer, 'viewed'),
+								go: () => {
+									recordDomainActivity(offer, 'clicked');
+									deleteDomainCache().catch(() => {});
+									window.open(offer.url, '_blank', 'noopener,noreferrer');
+									clearLocal(offer.id, true);
+								},
+							},
+						]
+					: []),
 				...outstandingNudges().map(({ id: nudge, details }) => {
 					const message = details.bell?.message ?? details.request;
 					return {
@@ -367,6 +438,27 @@ export const NotificationBell = () => {
 							},
 						]
 					: []),
+				...(bookingsListed
+					? [
+							{
+								id: BOOKINGS_ITEM,
+								Icon: CalendarCheckIcon,
+								// translators: Names the SimplyBook bookings setup guide in the AI Agent's tasks, as in the title of its task.
+								name: __('Bookings Setup', 'extendify-local'),
+								title: sprintf(
+									// translators: A task under the bell atop the AI Agent for its SimplyBook bookings setup guide. %1$d is how many of its steps are finished, %2$d how many it has. Keep it short.
+									__(
+										'Bookings Setup (%1$d of %2$d completed)',
+										'extendify-local',
+									),
+									bookingsDone,
+									BOOKINGS_STEPS.length,
+								),
+								message: booking,
+								go: () => startBookingsGuide(booking, { from: 'bell' }),
+							},
+						]
+					: []),
 			]
 		: [];
 	const listed = items.filter((item) => !isCleared(item.id));
@@ -385,8 +477,7 @@ export const NotificationBell = () => {
 		if (item.notification) {
 			(on ? dismissBanner : restoreBanner)(item.id);
 		} else {
-			setCleared(item.id, on);
-			setClearedIds(readCleared());
+			clearLocal(item.id, on);
 		}
 		// The pressed button's row is gone, so focus would drop out of the menu.
 		requestAnimationFrame(() =>
@@ -409,9 +500,9 @@ export const NotificationBell = () => {
 	// Each task counted as listed, so its clicks have a rate.
 	useEffect(() => {
 		if (!open || fromDemo.current) return;
-		for (const { id: item, notification } of listed) {
-			track('notification-shown', { notification: item });
-			if (notification) recordNotificationView(item);
+		for (const item of listed) {
+			track('notification-shown', { notification: item.id });
+			item.seen?.();
 		}
 	}, [open]);
 

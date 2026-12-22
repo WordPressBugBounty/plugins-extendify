@@ -12,6 +12,7 @@ use Extendify\AgentX\PluginAbilities\Bookly;
 use Extendify\AgentX\PluginAbilities\Brevo;
 use Extendify\AgentX\PluginAbilities\EventsCalendar;
 use Extendify\AgentX\PluginAbilities\GiveWP;
+use Extendify\AgentX\PluginAbilities\SimplyBook;
 use Extendify\AgentX\PluginAbilities\WPForms;
 
 /**
@@ -27,6 +28,7 @@ class PluginAbilities
         Bookly::class,
         Brevo::class,
         WPForms::class,
+        SimplyBook::class,
     ];
     // phpcs:enable PSR12.Properties.ConstantVisibility.NotFound
 

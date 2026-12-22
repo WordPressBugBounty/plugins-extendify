@@ -92,3 +92,6 @@ export const LIST_ROW =
 	'flex min-w-0 items-center border-0 border-t border-solid border-agentx-list-border first:border-t-0';
 
 export const LIST_ICON = `agentx-focus-inset flex size-8 shrink-0 items-center justify-center rounded-agentx-control border-0 bg-transparent p-0 text-agentx-notice-muted ${PRESS} enabled:hover:bg-agentx-list-hover enabled:hover:text-agentx-notice-ink aria-pressed:text-agentx-preview-pressed`;
+
+export const SKELETON =
+	'animate-pulse rounded-agentx-control bg-agentx-hover motion-reduce:animate-none';

@@ -16,7 +16,7 @@ use Extendify\PartnerData;
  */
 class Abilities
 {
-    // Too many for one chat workflow; MCP still lists all.
+    // Too many for one chat workflow; MCP picks its own via Mcp\Allowed.
     // phpcs:ignore PSR12.Properties.ConstantVisibility.NotFound -- 7.0 floor: no const visibility
     const ONLY = [
         'masteriyo' => [
@@ -28,7 +28,16 @@ class Abilities
             'masteriyo/course-category-list',
         ],
         'weglot' => [
+            'weglot/get-translation-rules',
             'weglot/add-language',
+            'weglot/update-language',
+            'weglot/remove-language',
+            'weglot/add-excluded-block',
+            'weglot/update-excluded-block',
+            'weglot/remove-excluded-block',
+            'weglot/add-excluded-path',
+            'weglot/update-excluded-path',
+            'weglot/remove-excluded-path',
             'weglot/add-custom-css',
             'weglot/get-custom-css',
             'weglot/set-custom-css',
@@ -38,6 +47,18 @@ class Abilities
             'weglot/move-switcher',
             'weglot/remove-switcher',
             'weglot/set-auto-switch',
+        ],
+        'duplicator' => [
+            'duplicator/backup-list',
+            'duplicator/backup-get',
+            'duplicator/backup-protection-status',
+            'duplicator/backup-log',
+            'duplicator/backup-install-guide',
+            'duplicator/storage-list',
+            'duplicator/info',
+            'duplicator/backup-queue',
+            'duplicator/backup-cancel',
+            'duplicator/backup-delete',
         ],
     ];
 

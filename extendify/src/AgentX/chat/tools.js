@@ -39,6 +39,7 @@ import { revertChange } from '@agentx/lib/revert-change';
 import { saveSetting } from '@agentx/lib/settings';
 import { siteColors } from '@agentx/lib/site-colors';
 import { currentImage } from '@agentx/lib/site-images';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
 import {
 	requestTurn,
 	revisePlan,
@@ -201,8 +202,13 @@ const pluginTools = {
 		return { shown: true };
 	},
 	// One message's settings, like comments on new and on published posts, are one Undo.
+	// The language changes the whole dashboard, so it saves only from its confirm card.
 	'update-setting': ({ setting, value }) =>
-		saveSetting(setting, value, { turn: requestTurn() }),
+		setting === 'language'
+			? Promise.resolve({
+					refused: 'The language changes only through confirm-language.',
+				})
+			: saveSetting(setting, value, { turn: requestTurn() }),
 	'update-site-visibility': ({ visibility }) =>
 		saveSetting('visibility', visibility, { turn: requestTurn() }),
 	'update-search-indexing': ({ indexing }) =>
@@ -256,6 +262,10 @@ const pluginTools = {
 	'show-plan': async (input, call) => drawPlan(input, call),
 	'store-guide': () => {
 		useStoreGuideStore.setState({ opening: true });
+		return Promise.resolve({ opened: true });
+	},
+	'bookings-guide': () => {
+		useBookingsGuideStore.setState({ opening: true });
 		return Promise.resolve({ opened: true });
 	},
 };
@@ -323,6 +333,9 @@ export const listedTools = () => [
 	{ name: 'create-page' },
 	{ name: 'create-post' },
 	...(useStoreGuideStore.getState().available ? [{ name: 'store-guide' }] : []),
+	...(useBookingsGuideStore.getState().available
+		? [{ name: 'bookings-guide' }]
+		: []),
 	// Parked for the Site Guide, so no workflow can open it.
 	...DRAWN.filter((name) => name !== 'choose-layout')
 		// It needs the site frame, so inSiteFrame lists it.

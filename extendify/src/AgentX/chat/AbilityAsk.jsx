@@ -6,10 +6,12 @@ import {
 	abilityOf,
 	isDelete,
 	runAbility,
+	SWITCHES,
 } from '@agentx/lib/abilities';
 import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getToolName } from 'ai';
+import { create } from 'zustand';
 
 const OPTIMIZE = 'imagify/optimize-media';
 const BULK = 'imagify/bulk-optimize';
@@ -37,6 +39,8 @@ const asking = (ability, credits) =>
 				ability.plugin,
 			);
 
+const useNothing = create(() => ({}));
+
 export const askCard = (ability, credits) => ({
 	text: asking(ability, credits),
 	// translators: Button that closes the AI Agent's question about running an action from a WordPress plugin, without running it.
@@ -59,6 +63,9 @@ export const AbilityAsk = ({ part, onAnswer, onDirty, onTyped }) => {
 	const [credits, setCredits] = useState();
 	const [checked, setChecked] = useState(![OPTIMIZE, BULK].includes(name));
 	const [busy, setBusy] = useState(false);
+	const form = ABILITY_FORMS[name];
+	// Without it, a question drawn before its list loads keeps showing the raw code.
+	(form?.watches ?? useNothing)();
 
 	// Imagify runs nothing without confirm, so this only reads the cost.
 	useEffect(() => {
@@ -105,14 +112,18 @@ export const AbilityAsk = ({ part, onAnswer, onDirty, onTyped }) => {
 	const run = () =>
 		runAbility(name, part.input).catch((error) => ({
 			refused: error?.message || String(error),
+			...(error?.code in SWITCHES && { switchedOff: error.code }),
 		}));
 
 	const card = askCard(ability, credits);
+	const { label, danger, dismiss } = form?.button?.(part.input ?? {}) ?? {};
 
 	return (
 		<OneButtonCard
 			{...card}
-			text={ABILITY_FORMS[name]?.ask?.(part.input ?? {}) ?? card.text}
+			{...(label && { button: label, danger: Boolean(danger) })}
+			{...(dismiss && { dismiss })}
+			text={form?.ask?.(part.input ?? {}) ?? card.text}
 			busy={busy}
 			onPress={() => answer(run)}
 			onTyped={onTyped}

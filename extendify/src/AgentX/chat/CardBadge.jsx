@@ -1,5 +1,6 @@
 import {
 	BrowserIcon,
+	CalendarCheckIcon,
 	ImageIcon,
 	PaletteIcon,
 	PhoneIcon,
@@ -21,6 +22,7 @@ export const CARD_ICONS = {
 	sliders: SlidersIcon,
 	phone: PhoneIcon,
 	store: StorefrontIcon,
+	calendar: CalendarCheckIcon,
 	plug: PlugIcon,
 	snow: SnowflakeIcon,
 };

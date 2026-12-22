@@ -36,6 +36,7 @@ import {
 	formsOfCard,
 	formsStillOpen,
 	holdingCard,
+	insertBookingsGuide,
 	insertStoreGuide,
 	interruptedIn,
 	linesUpTasks,
@@ -72,6 +73,7 @@ import {
 	showCard,
 	showForm,
 	skippingCard,
+	startBookingsGuide,
 	startStoreGuide,
 	stopRun,
 	stopStep,
@@ -97,12 +99,14 @@ import { usePlanFocus } from '@agentx/chat/plan-focus';
 import {
 	afterImage,
 	afterPhone,
+	bookingsFinished,
 	bringUp,
 	guideFinished,
 	onPage,
 	pageNudge,
 	proactiveInstall,
 	storeFinished,
+	storeTurnedDown,
 } from '@agentx/chat/plugin-nudges';
 import { asksUser } from '@agentx/chat/proactive';
 import { QuestionCard } from '@agentx/chat/QuestionCard';
@@ -148,6 +152,8 @@ import {
 	weighed,
 } from '@agentx/lib/nudges';
 import {
+	BOOKINGS_NUDGE,
+	bookingsGuideDue,
 	guideComplete,
 	STORE_NUDGE,
 	siteFacts,
@@ -167,6 +173,7 @@ import { enterSite } from '@agentx/lib/site-focus';
 import { coverWhile } from '@agentx/lib/switch-site';
 import { track } from '@agentx/lib/track';
 import { welcomeBackItems } from '@agentx/lib/welcome-back';
+import { useBookingsGuideStore } from '@agentx/state/bookings-guide';
 import { useChangedStore } from '@agentx/state/changed';
 import { useDraftStore } from '@agentx/state/draft';
 import { useFeedbackStore } from '@agentx/state/feedback';
@@ -635,6 +642,14 @@ export const Chat = (notices) => {
 		if (storeFinishedAt && !storeWasFinished.current && !demo) storeFinished();
 		storeWasFinished.current = Boolean(storeFinishedAt);
 	}, [storeFinishedAt]);
+	const bookingsFinishedAt = useBookingsGuideStore((state) => state.finishedAt);
+	const bookingsWasFinished = useRef(Boolean(bookingsFinishedAt));
+	useEffect(() => {
+		if (bookingsFinishedAt && !bookingsWasFinished.current && !demo) {
+			bookingsFinished();
+		}
+		bookingsWasFinished.current = Boolean(bookingsFinishedAt);
+	}, [bookingsFinishedAt]);
 	const staged = useDraftStore((state) => stagedCount(state) > 0);
 	const liveNotice = useDraftStore((state) => state.notice);
 	const liveClashes = useDraftStore((state) => state.clashes);
@@ -659,6 +674,13 @@ export const Chat = (notices) => {
 		markCalled(STORE_NUDGE, 'agent');
 		insertStoreGuide('agent');
 	}, [storeOpening, working]);
+	const bookingsOpening = useBookingsGuideStore((state) => state.opening);
+	useEffect(() => {
+		if (!bookingsOpening || working) return;
+		useBookingsGuideStore.setState({ opening: false });
+		markCalled(BOOKINGS_NUDGE, 'agent');
+		insertBookingsGuide('agent');
+	}, [bookingsOpening, working]);
 	// Only a page about a nudge brings one up; moving to another page clears the card.
 	useEffect(() => {
 		const path = page?.path;
@@ -918,6 +940,7 @@ export const Chat = (notices) => {
 							post: lastMadePost(live.messages),
 							recolored: recolored(live.messages, ended.id),
 							store: storeGuideDue(),
+							bookings: bookingsGuideDue(),
 							largeImage: held.some(({ nudge }) => nudge.id === 'large-image'),
 						}),
 						context,
@@ -1255,6 +1278,10 @@ export const Chat = (notices) => {
 			markCalled(STORE_NUDGE, from);
 			return startStoreGuide(text, { nudge, from });
 		}
+		if (details.bookingsGuide) {
+			markCalled(BOOKINGS_NUDGE, from);
+			return startBookingsGuide(text, { nudge, from });
+		}
 		return submit(text, {
 			workflow: details.workflow,
 			context: details.context,
@@ -1407,6 +1434,7 @@ export const Chat = (notices) => {
 		markInteracted(nudge.id);
 		dismissInline(messageId);
 		box.current?.focus();
+		if (nudge.id === STORE_NUDGE && !demo) storeTurnedDown();
 	};
 	// Taking the card above the chat box takes the same request out of the chat box too.
 	const takeGutter = (suggestion) => {
@@ -1427,9 +1455,11 @@ export const Chat = (notices) => {
 		box.current?.focus();
 	};
 	const dismissGutter = (suggestion) => {
-		markInteracted(picked.nudge?.id ?? suggestion.id);
+		const id = picked.nudge?.id ?? suggestion.id;
+		markInteracted(id);
 		clearParts(nudged.id, 'gutter');
 		box.current?.focus();
+		if (id === STORE_NUDGE && !demo) storeTurnedDown();
 	};
 	const dismissAction = (pick, messageId) =>
 		dismissNudge({ id: pick.nudge?.id ?? pick.inline.id }, messageId);

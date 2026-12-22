@@ -58,6 +58,8 @@ class PartnerData
         'showSecondaryDomainTask' => false,
         'showPrimaryDomainRecommendationAgent' => false,
         'showSecondaryDomainRecommendationAgent' => false,
+        'showPrimaryDomainRecommendationAgentTask' => false,
+        'showSecondaryDomainRecommendationAgentTask' => false,
         'domainTLDs' => ['com', 'net'],
         'priorityDomainTLDs' => [],
         'stagingSites' => ['wordpress'],
@@ -150,6 +152,12 @@ class PartnerData
             ?? self::$config['showPrimaryDomainRecommendationAgent']);
         self::$config['showSecondaryDomainRecommendationAgent'] = ($data['showSecondaryDomainRecommendationAgent']
             ?? self::$config['showSecondaryDomainRecommendationAgent']);
+        self::$config['showPrimaryDomainRecommendationAgentTask'] =
+            ($data['showPrimaryDomainRecommendationAgentTask']
+            ?? self::$config['showPrimaryDomainRecommendationAgentTask']);
+        self::$config['showSecondaryDomainRecommendationAgentTask'] =
+            ($data['showSecondaryDomainRecommendationAgentTask']
+            ?? self::$config['showSecondaryDomainRecommendationAgentTask']);
         self::$config['domainTLDs'] = ($data['domainTLDs'] ?? self::$config['domainTLDs']);
         self::$config['priorityDomainTLDs'] = ($data['priorityDomainTLDs']
             ?? self::$config['priorityDomainTLDs']);

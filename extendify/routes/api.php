@@ -197,6 +197,8 @@ use Extendify\Shared\Services\PluginsActivation\Weglot as WeglotActivation;
         ApiRouter::post('/agentx/guide', [AgentXGuideController::class, 'update']);
         ApiRouter::get('/agentx/store-guide', [AgentXGuideController::class, 'store']);
         ApiRouter::post('/agentx/store-guide', [AgentXGuideController::class, 'storeStep']);
+        ApiRouter::get('/agentx/bookings-guide', [AgentXGuideController::class, 'bookings']);
+        ApiRouter::post('/agentx/bookings-guide', [AgentXGuideController::class, 'bookingsStep']);
         ApiRouter::get('/agentx/domains', [AgentXGuideController::class, 'domains']);
         ApiRouter::post('/agentx/conversation', [AgentXConversationController::class, 'save']);
         ApiRouter::get('/agentx/page-status', [AgentXPageStatusController::class, 'target']);

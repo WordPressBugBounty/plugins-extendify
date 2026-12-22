@@ -1,1 +1,0 @@
-<?php return array('dependencies' => array('react', 'react-dom', 'react-jsx-runtime', 'wp-api-fetch', 'wp-components', 'wp-dom-ready', 'wp-element', 'wp-escape-html', 'wp-html-entities', 'wp-i18n', 'wp-primitives', 'wp-url'), 'version' => '160f71a532eab74aa51a', 'handle' => 'undefined-extendify-agentx-79ad705dc2c57d5aef2d');

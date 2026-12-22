@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'extendify/extendify',
-        'pretty_version' => '3.3.6',
-        'version' => '3.3.6.0',
-        'reference' => 'a38557e2c723589faf21dcce90d7527a153b6189',
+        'pretty_version' => '3.3.7',
+        'version' => '3.3.7.0',
+        'reference' => '86b850fea170dd17f9b88cdf82b7b0e42f1c07dc',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -11,9 +11,9 @@
     ),
     'versions' => array(
         'extendify/extendify' => array(
-            'pretty_version' => '3.3.6',
-            'version' => '3.3.6.0',
-            'reference' => 'a38557e2c723589faf21dcce90d7527a153b6189',
+            'pretty_version' => '3.3.7',
+            'version' => '3.3.7.0',
+            'reference' => '86b850fea170dd17f9b88cdf82b7b0e42f1c07dc',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

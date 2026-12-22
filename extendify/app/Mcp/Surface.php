@@ -31,6 +31,7 @@ class Surface
     const WRITE_SWITCHES = [
         'wpforms_writes_disabled' => ['WPForms', 'admin.php?page=wpforms-tools&view=ai-mcp'],
         'charitable_write_access_disabled' => ['Charitable', 'admin.php?page=charitable-tools&tab=ai-mcp'],
+        'duplicator_unsafe_disabled' => ['Duplicator', 'admin.php?page=duplicator-settings&tab=general'],
     ];
 
     /**
@@ -165,8 +166,8 @@ class Surface
                 'reason' => $code,
             ];
             $hint = $switch ? sprintf(
-                "\n\n" . 'Tell the user %1$s keeps AI changes off on this site, '
-                    . 'and give them this link to turn them on: %2$s',
+                "\n\n" . 'Tell the user %1$s keeps this change off for AI assistants on this site, '
+                    . 'and give them this link to allow it: %2$s',
                 $switch[0],
                 \admin_url($switch[1])
             ) : '';

@@ -52,6 +52,82 @@ class AbilityLabels
             'Update order status' => __('Update order status', 'extendify-local'),
             // translators: WooCommerce AI Agent ability — lists every note on an order.
             'Query order notes' => __('Query order notes', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — finds the store's discount coupons.
+            'Query coupons' => __('Query coupons', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — creates a discount coupon.
+            'Create coupon' => __('Create coupon', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes a discount coupon, like its amount or expiry date.
+            'Update coupon' => __('Update coupon', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — creates a customer order.
+            'Create order' => __('Create order', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes an order's addresses, products or shipping.
+            'Update order' => __('Update order', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — trashes or permanently deletes an order.
+            'Delete order' => __('Delete order', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists the refunds made on an order.
+            'Query order refunds' => __('Query order refunds', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — refunds all or part of an order.
+            'Refund order' => __('Refund order', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — sends an order email to the customer again.
+            'Send order email' => __('Send order email', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists the store's payment methods.
+            'Query payment gateways' => __('Query payment gateways', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — turns a payment method on or off, or renames it.
+            'Update payment gateway' => __('Update payment gateway', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — finds product categories, tags, brands and attribute values.
+            'Query product terms' => __('Query product terms', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — creates a product category, tag, brand or attribute value.
+            'Create product term' => __('Create product term', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes a product category, tag, brand or attribute value.
+            'Update product term' => __('Update product term', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — reads customers' product reviews.
+            'Query product reviews' => __('Query product reviews', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — approves, holds, trashes or marks a product review as spam.
+            'Update product review' => __('Update product review', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — publishes the store's reply to a review.
+            'Reply to product review' => __('Reply to product review', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — finds product attributes, like Color or Size.
+            'Query product attributes' => __('Query product attributes', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — creates a product attribute, like Color or Size.
+            'Create product attribute' => __('Create product attribute', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — reads how ready the store is for AI shopping agents.
+            'Get agent readiness' => __('Get agent readiness', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — checks how ready the store is for AI shopping agents.
+            'Run agent readiness check' => __('Run agent readiness check', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists the regions the store ships to and their methods.
+            'Query shipping zones' => __('Query shipping zones', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — creates a group of regions the store ships to.
+            'Create shipping zone' => __('Create shipping zone', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — adds flat rate, free shipping or local pickup to a region.
+            'Add shipping method to zone' => __('Add shipping method to zone', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes a shipping method, like its cost.
+            'Update shipping method' => __('Update shipping method', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists the store's tax rates.
+            'Query tax rates' => __('Query tax rates', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — adds a tax rate.
+            'Create tax rate' => __('Create tax rate', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes a tax rate.
+            'Update tax rate' => __('Update tax rate', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — permanently deletes a tax rate.
+            'Delete tax rate' => __('Delete tax rate', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — finds the store's customers.
+            'Query customers' => __('Query customers', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes a customer's name or addresses.
+            'Update customer' => __('Update customer', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — reads the store's technical status report.
+            'Get system status' => __('Get system status', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists WooCommerce's maintenance tools.
+            'Query status tools' => __('Query status tools', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — runs one of WooCommerce's maintenance tools.
+            'Run status tool' => __('Run status tool', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — reads the store's location, currency, tax and checkout setup.
+            'Get store settings' => __('Get store settings', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — reads the settings in one WooCommerce settings group.
+            'Query settings' => __('Query settings', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — changes settings in one WooCommerce settings group.
+            'Update settings' => __('Update settings', 'extendify-local'),
+            // translators: WooCommerce AI Agent ability — lists the groups WooCommerce's settings are sorted into.
+            'Query settings groups' => __('Query settings groups', 'extendify-local'),
             // translators: TranslatePress AI Agent ability — adds a translation language.
             'Add a translation language' => __('Add a translation language', 'extendify-local'),
             // translators: TranslatePress AI Agent ability — sets the license key.
@@ -194,6 +270,64 @@ class AbilityLabels
             'Delete Course' => __('Delete Course', 'extendify-local'),
             // translators: Masteriyo AI Agent ability — lists the categories online courses are filed under.
             'List Course Categories' => __('List Course Categories', 'extendify-local'),
+            // translators: Weglot AI Agent ability — adds a language the site is translated into.
+            'Add a target language' => __('Add a target language', 'extendify-local'),
+            // translators: Weglot AI Agent ability — turns sending visitors to their browser's language on or off.
+            'Set the automatic language redirection' => __('Set the automatic language redirection', 'extendify-local'),
+            // translators: Weglot AI Agent ability — adds the menu visitors pick a language from.
+            'Add a language switcher' => __('Add a language switcher', 'extendify-local'),
+            // translators: Weglot AI Agent ability — lists the site's language menus.
+            'List the language switchers' => __('List the language switchers', 'extendify-local'),
+            // translators: Weglot AI Agent ability — moves a language menu to another place on the site.
+            'Move a language switcher' => __('Move a language switcher', 'extendify-local'),
+            // translators: Weglot AI Agent ability — removes a language menu from the site.
+            'Remove a language switcher' => __('Remove a language switcher', 'extendify-local'),
+            // translators: Weglot AI Agent ability — adds CSS rules to the ones Weglot puts on the site.
+            'Add custom CSS' => __('Add custom CSS', 'extendify-local'),
+            // translators: Weglot AI Agent ability — reads the CSS rules Weglot puts on the site.
+            'Get the custom CSS' => __('Get the custom CSS', 'extendify-local'),
+            // translators: Weglot AI Agent ability — overwrites the CSS rules Weglot puts on the site.
+            'Replace the custom CSS' => __('Replace the custom CSS', 'extendify-local'),
+            // translators: Weglot AI Agent ability — deletes the CSS rules Weglot puts on the site.
+            'Remove the custom CSS' => __('Remove the custom CSS', 'extendify-local'),
+            // translators: Weglot AI Agent ability — lists the site's languages and what is left untranslated.
+            'Get the languages and exclusions' => __('Get the languages and exclusions', 'extendify-local'),
+            // translators: Weglot AI Agent ability — shows or hides a translated language on the site.
+            'Show or hide a target language' => __('Show or hide a target language', 'extendify-local'),
+            // translators: Weglot AI Agent ability — removes a language the site is translated into.
+            'Remove a target language' => __('Remove a target language', 'extendify-local'),
+            // translators: Weglot AI Agent ability — keeps a part of the page, like the footer, untranslated.
+            'Exclude a block from translation' => __('Exclude a block from translation', 'extendify-local'),
+            // translators: Weglot AI Agent ability — changes which part of the page stays untranslated.
+            'Change an excluded block' => __('Change an excluded block', 'extendify-local'),
+            // translators: Weglot AI Agent ability — lets a part of the page be translated again.
+            'Remove an excluded block' => __('Remove an excluded block', 'extendify-local'),
+            // translators: Weglot AI Agent ability — keeps pages untranslated, by their URL path.
+            'Exclude pages from translation' => __('Exclude pages from translation', 'extendify-local'),
+            // translators: Weglot AI Agent ability — changes a URL path whose pages stay untranslated.
+            'Change an excluded path' => __('Change an excluded path', 'extendify-local'),
+            // translators: Weglot AI Agent ability — lets the pages under a URL path be translated again.
+            'Remove an excluded path' => __('Remove an excluded path', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — lists the backups made of the user's website.
+            'List Backups' => __('List Backups', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — checks whether a website backup finished or failed.
+            'Get Backup Status' => __('Get Backup Status', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — checks if the site has a recent backup stored off the server.
+            'Get Protection Status' => __('Get Protection Status', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — reads the log kept while a backup was made.
+            'Get Backup Log' => __('Get Backup Log', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — explains how to install a backup of the website.
+            'Get Backup Install Guide' => __('Get Backup Install Guide', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — lists the places where backups are saved.
+            'List Storages' => __('List Storages', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — gets site details, like its WordPress version and last backup.
+            'Site Info' => __('Site Info', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — starts a new backup of the user's website.
+            'Create Backup' => __('Create Backup', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — stops a backup that is still running.
+            'Cancel Backup' => __('Cancel Backup', 'extendify-local'),
+            // translators: Duplicator AI Agent ability — permanently deletes a backup of the user's website.
+            'Delete Backup' => __('Delete Backup', 'extendify-local'),
         ];
     }
 }

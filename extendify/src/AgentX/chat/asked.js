@@ -68,6 +68,12 @@ const ASKED = {
 	'store-nudge': () =>
 		// translators: A short line in the AI Agent's chat where its card offering the WooCommerce store setup was turned down or passed by.
 		__('Asked to set up the store', 'extendify-local'),
+	'setup-bookings': () =>
+		// translators: A short line in the AI Agent's chat where its card offering the SimplyBook bookings setup was turned down or passed by.
+		__('Asked to set up bookings', 'extendify-local'),
+	'bookings-nudge': () =>
+		// translators: A short line in the AI Agent's chat where its card offering the SimplyBook bookings setup was turned down or passed by.
+		__('Asked to set up bookings', 'extendify-local'),
 	'guide-phone': () =>
 		// translators: A short line in the AI Agent's chat where its card offering to change the placeholder phone number was turned down or passed by.
 		__('Asked to update the phone number', 'extendify-local'),

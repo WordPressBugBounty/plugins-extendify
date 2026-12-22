@@ -31,9 +31,18 @@ class PluginInstaller
         require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
         require_once ABSPATH . 'wp-admin/includes/class-language-pack-upgrader.php';
 
+        // Core's upgrader checks no capability, so a sub-site admin or a locked host would get code.
+        if (!current_user_can('activate_plugins')) {
+            return new \WP_Error('plugin_activate_forbidden', 'You cannot activate plugins on this site.');
+        }
+
         // install() fails with folder_exists on an installed but inactive plugin.
         if (file_exists(WP_PLUGIN_DIR . '/' . $fallbackPath)) {
             return activate_plugin($fallbackPath);
+        }
+
+        if (!current_user_can('install_plugins')) {
+            return new \WP_Error('plugin_install_forbidden', 'You cannot install plugins on this site.');
         }
 
         // Retrieve the details of the plugin based on the slug.

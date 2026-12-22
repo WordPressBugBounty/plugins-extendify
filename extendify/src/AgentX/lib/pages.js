@@ -283,16 +283,19 @@ const madeIn = (messages) =>
 		.map(({ output }) => output.url);
 
 // No card confirms this, so a page the chat didn't make would change on the model's word alone.
+// The made page's own address goes on, since the server can read the model's differently.
 export const changeMadePageStatus = (
 	{ url, status },
 	{ messages = [] } = {},
-) =>
-	madeIn(messages).some((made) => samePage(made, url))
-		? changePageStatus({ url, status })
+) => {
+	const made = madeIn(messages).find((made) => samePage(made, url));
+	return made
+		? changePageStatus({ url: made, status })
 		: Promise.resolve({
 				refused:
 					'Only the page or post made in this chat changes without a card. Ask with confirm-page-status instead.',
 			});
+};
 
 // A page's name lives on the post, not in a block on the page, so the rename goes in by its link.
 // The user named the page and what to call it, which is the change the draft asks to confirm,

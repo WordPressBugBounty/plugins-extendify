@@ -205,6 +205,22 @@ const storeSuggestion = () => ({
 	details: { storeGuide: true },
 });
 
+const bookingsSuggestion = () => ({
+	id: 'setup-bookings',
+	text:
+		// translators: Sent for the user in the AI Agent's chat when they press Set up bookings on its card; it opens the bookings setup guide.
+		__('Set up my bookings', 'extendify-local'),
+	type: 'action',
+	card: {
+		// translators: Asked on the AI Agent's card on a website that takes bookings with SimplyBook and whose bookings aren't set up yet, over a button that opens the bookings setup.
+		text: __('Do you want to set up your bookings?', 'extendify-local'),
+		// translators: Button on the AI Agent's card on a website whose SimplyBook bookings aren't set up yet, that opens the bookings setup guide.
+		button: __('Set up bookings', 'extendify-local'),
+		icon: 'calendar',
+	},
+	details: { bookingsGuide: true },
+});
+
 const logoRequest = () =>
 	// translators: A request written as the user to the AI Agent, to change the site's logo. Shown as the chat box's placeholder for the user to send with Tab, and in the agent's list of things to ask for; keep it short.
 	__('Change website logo', 'extendify-local');
@@ -831,6 +847,7 @@ export const allSuggestions = ({
 	largeImage,
 	recolored = false,
 	store = false,
+	bookings = false,
 	random = Math.random,
 } = {}) =>
 	[
@@ -932,6 +949,7 @@ export const allSuggestions = ({
 		...(recolored ? [colorsSuggestion()] : []),
 		snowSuggestion(),
 		...(store ? [storeSuggestion()] : []),
+		...(bookings ? [bookingsSuggestion()] : []),
 		...(canInstall()
 			? [
 					request(

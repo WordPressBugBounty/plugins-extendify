@@ -105,14 +105,15 @@ class Admin
                     continue;
                 }
 
-                $hash = md5(trim($html));
+                // A nonce changes on every login, which would store the notice again.
+                $hash = md5(preg_replace('/\b[0-9a-f]{10}\b/', '', trim($html)));
                 $sourceName = self::resolvePluginNameFromSlug($slug);
 
                 if (isset($stored[$hash])) {
-                    if ($stored[$hash]['source_name'] !== $sourceName) {
-                        $stored[$hash]['source_name'] = $sourceName;
-                        $changed = true;
-                    }
+                    // Links inside the notice stop working once their nonce expires.
+                    $latest = array_merge($stored[$hash], ['content' => $html, 'source_name' => $sourceName]);
+                    $changed = $changed || $latest !== $stored[$hash];
+                    $stored[$hash] = $latest;
                     continue;
                 }
 
@@ -164,7 +165,12 @@ class Admin
             }
 
             if (is_array($fn)) {
-                return (new \ReflectionMethod($fn[0], $fn[1]))->getFileName();
+                // Methods answered by __call can't be reflected.
+                $reflection = method_exists($fn[0], $fn[1])
+                    ? new \ReflectionMethod($fn[0], $fn[1])
+                    : new \ReflectionClass($fn[0]);
+
+                return $reflection->getFileName();
             }
 
             if (is_string($fn) && function_exists($fn)) {

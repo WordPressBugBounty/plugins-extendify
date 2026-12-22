@@ -19,8 +19,11 @@ const abilityForm = (part) => {
 	if (!ability || isDelete(ability)) return null;
 	const form = ABILITY_FORMS[name] ?? {};
 	const input = part.input ?? {};
+	if (form.asks?.(input)) return null;
 	const fields = formFields(ability.inputSchema, input, {
 		...form,
+		hidden:
+			typeof form.hidden === 'function' ? form.hidden(input) : form.hidden,
 		labels: form.labels?.(),
 		controls: form.controls?.(input, part.demoState),
 	});
@@ -28,7 +31,7 @@ const abilityForm = (part) => {
 	return {
 		title: form.title?.(input) || ability.label,
 		fields,
-		submitLabel: ability.label,
+		submitLabel: form.submitLabel?.(input) || ability.label,
 		input,
 	};
 };

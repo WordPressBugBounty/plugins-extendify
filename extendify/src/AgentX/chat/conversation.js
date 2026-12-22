@@ -2433,7 +2433,7 @@ if (
 }
 
 // The user's words, then the guide, with no request to the agent.
-export const startStoreGuide = (text, { nudge, from } = {}) => {
+const startGuide = (guide, text, { nudge, from } = {}) => {
 	if (weglotTranslated(pageInView())) return;
 	conversation.messages = [
 		...conversation.messages,
@@ -2444,28 +2444,35 @@ export const startStoreGuide = (text, { nudge, from } = {}) => {
 			...(nudge && { metadata: { nudge } }),
 		},
 	];
-	insertStoreGuide(from);
+	insertGuide(guide, from);
 };
 
 // The agent never sees it; one put in again moves to the newest place in the chat.
-export const insertStoreGuide = (from) => {
+const insertGuide = (guide, from) => {
 	if (weglotTranslated(pageInView())) return;
 	conversation.messages = [
 		...conversation.messages.filter(
 			({ parts }) =>
 				!parts.some(
-					({ type, data }) => type === 'data-guide' && data?.guide === 'store',
+					({ type, data }) => type === 'data-guide' && data?.guide === guide,
 				),
 		),
 		{
 			id: generateId(),
 			role: 'assistant',
-			parts: [{ type: 'data-guide', data: { guide: 'store' } }],
+			parts: [{ type: 'data-guide', data: { guide } }],
 		},
 	];
-	track('guide-opened', { guide: 'store', ...(from && { from }) });
+	track('guide-opened', { guide, ...(from && { from }) });
 	saveConversation();
 };
+
+export const startStoreGuide = (text, options) =>
+	startGuide('store', text, options);
+export const insertStoreGuide = (from) => insertGuide('store', from);
+export const startBookingsGuide = (text, options) =>
+	startGuide('bookings', text, options);
+export const insertBookingsGuide = (from) => insertGuide('bookings', from);
 
 export const saveConversation = () => {
 	// Mid-stream it would save half a reply, and the stream's end saves again.
